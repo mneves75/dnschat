@@ -44,6 +44,19 @@ const dnsLogServiceInternals = DNSLogService as unknown as {
 
 describe("DNSLogService recovery", () => {
   beforeEach(() => {
+    jest.useFakeTimers({
+      doNotFake: [
+        "nextTick",
+        "setImmediate",
+        "setTimeout",
+        "setInterval",
+        "clearTimeout",
+        "clearInterval",
+        "queueMicrotask",
+        "performance",
+      ],
+    });
+    jest.setSystemTime(new Date("2026-09-15T12:00:00.000Z"));
     jest.clearAllMocks();
     dnsLogServiceInternals.currentQueryLog = null;
     dnsLogServiceInternals.activeQueryLogs = new Map();
@@ -57,6 +70,7 @@ describe("DNSLogService recovery", () => {
 
   afterEach(() => {
     DNSLogService.stopCleanupScheduler();
+    jest.useRealTimers();
   });
 
   it("backs up and clears logs on decrypt error", async () => {
