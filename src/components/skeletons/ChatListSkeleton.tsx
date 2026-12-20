@@ -8,7 +8,12 @@
 
 import React from "react";
 import { View, StyleSheet } from "react-native";
-import { SkeletonBox, SkeletonText, SkeletonCard } from "./SkeletonBase";
+import {
+  SkeletonBox,
+  SkeletonText,
+  SkeletonCard,
+  SkeletonShimmerProvider,
+} from "./SkeletonBase";
 import { LiquidGlassSpacing } from "../../ui/theme/liquidGlassSpacing";
 
 interface ChatListSkeletonProps {
@@ -64,11 +69,13 @@ function ChatItemSkeleton({ delay = 0 }: { delay?: number }) {
 
 export function ChatListSkeleton({ count = 5 }: ChatListSkeletonProps) {
   return (
-    <View style={styles.container} testID="chat-list-skeleton">
-      {Array.from({ length: count }).map((_, index) => (
-        <ChatItemSkeleton key={index} delay={index * 100} />
-      ))}
-    </View>
+    <SkeletonShimmerProvider>
+      <View style={styles.container} testID="chat-list-skeleton">
+        {Array.from({ length: count }).map((_, index) => (
+          <ChatItemSkeleton key={index} delay={index * 100} />
+        ))}
+      </View>
+    </SkeletonShimmerProvider>
   );
 }
 

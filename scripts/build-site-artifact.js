@@ -27,17 +27,24 @@ const generatedAssets = Object.freeze({
 
 function extractLocalReferences(html) {
   const references = new Set();
-  const attributePattern = /\b(?:src|href|poster)\s*=\s*["']([^"']+)["']/gi;
+  const attributePattern =
+    /\b(?:src|href|poster|srcset)\s*=\s*["']([^"']+)["']/gi;
 
   for (const match of html.matchAll(attributePattern)) {
-    const reference = match[1].split(/[?#]/, 1)[0];
-    if (
-      reference &&
-      !reference.startsWith("#") &&
-      !reference.startsWith("//") &&
-      !/^[a-z][a-z\d+.-]*:/i.test(reference)
-    ) {
-      references.add(reference.replace(/^\//, ""));
+    const candidates = match[0].toLowerCase().startsWith("srcset")
+      ? match[1].split(",").map((entry) => entry.trim().split(/\s+/, 1)[0])
+      : [match[1]];
+
+    for (const candidate of candidates) {
+      const reference = candidate.split(/[?#]/, 1)[0];
+      if (
+        reference &&
+        !reference.startsWith("#") &&
+        !reference.startsWith("//") &&
+        !/^[a-z][a-z\d+.-]*:/i.test(reference)
+      ) {
+        references.add(reference.replace(/^\//, ""));
+      }
     }
   }
 

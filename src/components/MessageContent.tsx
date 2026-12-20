@@ -1,7 +1,6 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import type { StyleProp, TextStyle } from "react-native";
-import { format } from "date-fns";
 import type { Message } from "../types/chat";
 import type { IMessagePalette } from "../ui/theme/imessagePalette";
 import type { TypographyScale } from "../ui/theme/liquidGlassTypography";
@@ -20,6 +19,15 @@ interface MessageContentProps {
 }
 
 const FIXED_GLYPH_MAX_FONT_SCALE = 1.2;
+
+function formatHourMinute(date: Date): string {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+    return "--:--";
+  }
+  const hours = date.getHours();
+  const minutes = date.getMinutes();
+  return `${hours < 10 ? "0" : ""}${hours}:${minutes < 10 ? "0" : ""}${minutes}`;
+}
 
 /**
  * MessageContent Component
@@ -81,7 +89,7 @@ export function MessageContent({
           ]}
           selectable={false}
         >
-          {format(message.timestamp, "HH:mm")}
+          {formatHourMinute(message.timestamp)}
         </Text>
 
         {hasError && (

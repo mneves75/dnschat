@@ -164,7 +164,7 @@ nav a:hover {
 }
 
 main {
-  overflow: hidden;
+  overflow-x: clip;
 }
 
 .hero,
@@ -206,6 +206,7 @@ h2,
 h3,
 p {
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 h1,
@@ -328,7 +329,9 @@ h3 {
 .how-section,
 .video-section {
   padding-block: clamp(5rem, 10vw, 9rem);
-  border-top: 1px solid var(--line);
+  border-block-start: 1px solid var(--line);
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 600px;
 }
 
 .section-heading {
@@ -496,6 +499,8 @@ details p {
   padding: clamp(5rem, 10vw, 9rem) max(1rem, calc((100vw - var(--content)) / 2));
   background: var(--ink);
   color: #f7f4ee;
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 600px;
 }
 
 .privacy-section .eyebrow {
@@ -538,6 +543,8 @@ details p {
   align-items: end;
   justify-content: space-between;
   padding-block: clamp(5rem, 10vw, 8rem);
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 400px;
 }
 
 .source-section h2 {
@@ -690,6 +697,8 @@ footer a {
   *,
   *::before,
   *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }

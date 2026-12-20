@@ -4,44 +4,46 @@ import type { ReactTestRenderer } from "react-test-renderer";
 import { createWithSuppressedWarnings } from "./utils/reactTestRenderer";
 
 type TimingConfig = {
-  toValue: number;
   duration: number;
-  useNativeDriver: boolean;
 };
 
 const mockAnimation = {
-  setValueCalls: [] as number[],
-  timingCalls: [] as TimingConfig[],
-  startCount: 0,
+  setCalls: [] as number[],
+  timingCalls: [] as Array<{ toValue: number; config: TimingConfig }>,
 };
 
-jest.mock("react-native", () => {
-  const actual = jest.requireActual("./mocks/react-native");
-  class AnimatedValue {
-    constructor(public value: number) {}
-    setValue(next: number) {
-      mockAnimation.setValueCalls.push(next);
-    }
-    interpolate() {
-      return 0;
-    }
-  }
+jest.mock("react-native-reanimated", () => {
+  const ReactActual = require("react");
+  const { View } = require("react-native");
   return {
-    ...actual,
-    Animated: {
-      ...actual.Animated,
-      Value: AnimatedValue,
-      View: actual.View,
-      timing: (_value: unknown, config: TimingConfig) => {
-        mockAnimation.timingCalls.push(config);
-        return {
-          start: () => {
-            mockAnimation.startCount += 1;
-          },
-          stop: () => undefined,
-        };
-      },
+    __esModule: true,
+    default: {
+      View: (props: Record<string, unknown>) =>
+        ReactActual.createElement(View, props),
     },
+    useSharedValue: (initial: number) => {
+      let current = initial;
+      return {
+        get: () => current,
+        set: (next: number | { __timing: number; config: TimingConfig }) => {
+          if (typeof next === "object" && next !== null && "__timing" in next) {
+            current = next.__timing;
+            mockAnimation.timingCalls.push({
+              toValue: next.__timing,
+              config: next.config,
+            });
+          } else {
+            current = next;
+            mockAnimation.setCalls.push(next);
+          }
+        },
+      };
+    },
+    useAnimatedStyle: (fn: () => unknown) => fn(),
+    withTiming: (toValue: number, config: TimingConfig) => ({
+      __timing: toValue,
+      config,
+    }),
   };
 });
 
@@ -87,9 +89,8 @@ describe("OnboardingProgress reduce motion behavior", () => {
   };
 
   const resetAnimation = () => {
-    mockAnimation.setValueCalls.length = 0;
+    mockAnimation.setCalls.length = 0;
     mockAnimation.timingCalls.length = 0;
-    mockAnimation.startCount = 0;
   };
 
   beforeEach(() => {
@@ -103,39 +104,36 @@ describe("OnboardingProgress reduce motion behavior", () => {
     tree = undefined;
   });
 
-  it("snaps the bar to the new progress without a timing animation when Reduce Motion is on", () => {
+  it("snaps scaleX to the new progress without a timing animation when Reduce Motion is on", () => {
     mockReduceMotion = true;
     const rendered = render();
 
-    expect(mockAnimation.setValueCalls).toEqual([0.25]);
+    expect(mockAnimation.setCalls).toEqual([0.25]);
     expect(mockAnimation.timingCalls).toHaveLength(0);
-    expect(mockAnimation.startCount).toBe(0);
 
     resetAnimation();
     mockOnboarding = { ...mockOnboarding, currentStep: 1 };
     act(() => rendered.update(React.createElement(OnboardingProgress)));
 
-    expect(mockAnimation.setValueCalls).toEqual([0.5]);
+    expect(mockAnimation.setCalls).toEqual([0.5]);
     expect(mockAnimation.timingCalls).toHaveLength(0);
   });
 
-  it("animates progress changes over 300ms when Reduce Motion is off", () => {
+  it("animates progress scaleX over 300ms when Reduce Motion is off", () => {
     const rendered = render();
 
-    expect(mockAnimation.setValueCalls).toHaveLength(0);
+    expect(mockAnimation.setCalls).toHaveLength(0);
     expect(mockAnimation.timingCalls).toEqual([
-      { toValue: 0.25, duration: 300, useNativeDriver: false },
+      { toValue: 0.25, config: { duration: 300 } },
     ]);
-    expect(mockAnimation.startCount).toBe(1);
 
     resetAnimation();
     mockOnboarding = { ...mockOnboarding, currentStep: 2 };
     act(() => rendered.update(React.createElement(OnboardingProgress)));
 
     expect(mockAnimation.timingCalls).toEqual([
-      { toValue: 0.75, duration: 300, useNativeDriver: false },
+      { toValue: 0.75, config: { duration: 300 } },
     ]);
-    expect(mockAnimation.startCount).toBe(1);
   });
 
   it("announces the current step out of the total", () => {

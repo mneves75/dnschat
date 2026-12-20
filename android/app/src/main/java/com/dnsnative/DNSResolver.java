@@ -49,7 +49,6 @@ import java.util.regex.Pattern;
 
 public class DNSResolver {
     private static final String TAG = "DNSResolver";
-    private static final int DNS_PORT = 53;  // Default DNS port (RFC 1035)
     // Upper bound on one native invocation. The caller passes an explicit absolute
     // deadline (and can cancel), so this only caps a caller that grants more than
     // the JS 10 s per-rung budget; 500 ms is left for bridge/JS scheduling.
@@ -424,15 +423,6 @@ public class DNSResolver {
 
     public static boolean isAvailable() {
         return true; // Raw DatagramSocket queries are available on every supported API level.
-    }
-
-    public static boolean isDnsJavaAvailable() {
-        try {
-            Class.forName("org.xbill.DNS.Lookup");
-            return true;
-        } catch (ClassNotFoundException e) {
-            return false;
-        }
     }
 
     public CompletableFuture<List<String>> queryTXT(

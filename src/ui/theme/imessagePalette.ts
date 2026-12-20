@@ -127,26 +127,34 @@ export interface GetPaletteOptions {
   highContrast?: boolean;
 }
 
+const IMESSAGE_LIGHT_HIGH_CONTRAST: IMessagePalette = {
+  ...IMESSAGE_LIGHT,
+  surface: "rgba(255,255,255,0.92)",
+  accentSurface: "rgba(10,132,255,0.45)",
+  border: "rgba(0,0,0,0.18)",
+  accentBorder: "rgba(10,132,255,0.55)",
+  tint: "rgba(255,255,255,0.85)",
+  accentTint: "rgba(10,132,255,0.75)",
+};
+
+const IMESSAGE_DARK_HIGH_CONTRAST: IMessagePalette = {
+  ...IMESSAGE_DARK,
+  surface: "rgba(44,44,46,0.9)",
+  accentSurface: "rgba(10,132,255,0.55)",
+  border: "rgba(235,235,245,0.25)",
+  accentBorder: "rgba(10,132,255,0.75)",
+  tint: "rgba(76,76,80,0.75)",
+  accentTint: "rgba(10,132,255,0.85)",
+};
+
 export const getImessagePalette = (
   isDark: boolean,
   options: GetPaletteOptions = {},
 ): IMessagePalette => {
-  const base = isDark ? IMESSAGE_DARK : IMESSAGE_LIGHT;
-
   if (!options.highContrast) {
-    return base;
+    return isDark ? IMESSAGE_DARK : IMESSAGE_LIGHT;
   }
-
-  // Slightly boost contrast for high contrast accessibility mode.
-  return {
-    ...base,
-    surface: isDark ? "rgba(44,44,46,0.9)" : "rgba(255,255,255,0.92)",
-    accentSurface: isDark ? "rgba(10,132,255,0.55)" : "rgba(10,132,255,0.45)",
-    border: isDark ? "rgba(235,235,245,0.25)" : "rgba(0,0,0,0.18)",
-    accentBorder: isDark ? "rgba(10,132,255,0.75)" : "rgba(10,132,255,0.55)",
-    tint: isDark ? "rgba(76,76,80,0.75)" : "rgba(255,255,255,0.85)",
-    accentTint: isDark ? "rgba(10,132,255,0.85)" : "rgba(10,132,255,0.75)",
-  };
+  return isDark ? IMESSAGE_DARK_HIGH_CONTRAST : IMESSAGE_LIGHT_HIGH_CONTRAST;
 };
 
 export const useImessagePalette = () => {

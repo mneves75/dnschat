@@ -7,7 +7,7 @@
  * @see DESIGN-UI-UX-GUIDELINES.md - Skeleton loading patterns
  */
 
-import React, { useEffect } from "react";
+import React, { createContext, use, useEffect } from "react";
 import { View, StyleSheet, Platform } from "react-native";
 import type { ViewStyle } from "react-native";
 import Animated, {
@@ -18,9 +18,47 @@ import Animated, {
   withDelay,
   Easing,
 } from "react-native-reanimated";
+import type { SharedValue } from "react-native-reanimated";
 import { useImessagePalette } from "../../ui/theme/imessagePalette";
 import { useMotionReduction } from "../../context/AccessibilityContext";
 import { shimmerDuration } from "../../utils/animations";
+
+const SkeletonShimmerContext = createContext<SharedValue<number> | null>(null);
+
+/**
+ * Provides a single shared Reanimated shimmer clock for all descendant
+ * skeleton blocks, replacing dozens of per-block animation loops.
+ */
+export function SkeletonShimmerProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const { shouldReduceMotion } = useMotionReduction();
+  const shimmer = useSharedValue(shouldReduceMotion ? 0.5 : 0);
+
+  useEffect(() => {
+    if (shouldReduceMotion) {
+      shimmer.set(0.5);
+      return;
+    }
+
+    shimmer.set(
+      withRepeat(
+        withTiming(1, {
+          duration: shimmerDuration,
+          easing: Easing.linear,
+        }),
+        -1,
+        false,
+      ),
+    );
+  }, [shouldReduceMotion, shimmer]);
+
+  return (
+    <SkeletonShimmerContext value={shimmer}>{children}</SkeletonShimmerContext>
+  );
+}
 
 interface SkeletonBoxProps {
   /**
@@ -60,16 +98,21 @@ export function SkeletonBox({
 }: SkeletonBoxProps) {
   const palette = useImessagePalette();
   const { shouldReduceMotion } = useMotionReduction();
-  const shimmer = useSharedValue(0);
+  const sharedShimmer = use(SkeletonShimmerContext);
+  const localShimmer = useSharedValue(0);
+  const shimmer = sharedShimmer ?? localShimmer;
 
-  // Effect: start or freeze shimmer animation based on reduced-motion setting.
+  // Effect: drive the local fallback only when no shared provider is mounted.
   useEffect(() => {
+    if (sharedShimmer) {
+      return;
+    }
     if (shouldReduceMotion) {
-      shimmer.set(0.5); // Static mid-opacity for reduced motion
+      localShimmer.set(0.5);
       return;
     }
 
-    shimmer.set(
+    localShimmer.set(
       withDelay(
         delay,
         withRepeat(
@@ -82,7 +125,7 @@ export function SkeletonBox({
         ),
       ),
     );
-  }, [shouldReduceMotion, delay, shimmer]);
+  }, [sharedShimmer, shouldReduceMotion, delay, localShimmer]);
 
   const shimmerStyle = useAnimatedStyle(() => ({
     opacity: shouldReduceMotion ? 0.5 : 0.3 + shimmer.get() * 0.4,

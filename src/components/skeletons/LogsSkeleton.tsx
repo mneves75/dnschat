@@ -8,7 +8,11 @@
 
 import React from "react";
 import { View, StyleSheet } from "react-native";
-import { SkeletonBox, SkeletonCard } from "./SkeletonBase";
+import {
+  SkeletonBox,
+  SkeletonCard,
+  SkeletonShimmerProvider,
+} from "./SkeletonBase";
 import { LiquidGlassSpacing } from "../../ui/theme/liquidGlassSpacing";
 
 interface LogsSkeletonProps {
@@ -59,11 +63,13 @@ function LogItemSkeleton({ delay = 0 }: { delay?: number }) {
 
 export function LogsSkeleton({ count = 5 }: LogsSkeletonProps) {
   return (
-    <View style={styles.container} testID="logs-skeleton">
-      {Array.from({ length: count }).map((_, index) => (
-        <LogItemSkeleton key={index} delay={index * 100} />
-      ))}
-    </View>
+    <SkeletonShimmerProvider>
+      <View style={styles.container} testID="logs-skeleton">
+        {Array.from({ length: count }).map((_, index) => (
+          <LogItemSkeleton key={index} delay={index * 100} />
+        ))}
+      </View>
+    </SkeletonShimmerProvider>
   );
 }
 

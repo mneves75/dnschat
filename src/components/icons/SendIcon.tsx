@@ -1,80 +1,18 @@
 import React from "react";
-import Svg, { Circle, Path } from "react-native-svg";
-import { devWarn } from "../../utils/devLog";
+import Svg, { Path } from "react-native-svg";
 
 interface SendIconProps {
-  /**
-   * Icon size in points (default: 24)
-   * Recommended: 20-28 for buttons, 16-20 for inline
-   */
   size?: number;
-  /**
-   * @deprecated Use semantic colors from theme palette instead.
-   * This prop is honored only when explicitly provided for backward compatibility.
-   * The default icon relies on the button background for iOS 26 HIG compliance.
-   */
-  arrowColor?: string;
-  /**
-   * @deprecated Use semantic colors from theme palette instead.
-   * This prop is honored only when explicitly provided for backward compatibility.
-   * The default icon relies on the button background for iOS 26 HIG compliance.
-   */
-  circleColor?: string;
-  /**
-   * Whether the icon is in active state (has content to send)
-   */
   isActive?: boolean;
 }
 
-/**
- * Send icon following iOS 26 Human Interface Guidelines.
- *
- * **Design System Compliance**:
- * - Pure arrow icon by default - button provides the circular background
- * - White arrow for optimal contrast against button's colored background
- * - Always uses white color as the icon sits on the button's solid background
- * - High contrast mode: Automatically increased opacity for accessibility
- *
- * **SF Symbol Pattern**:
- * - Follows `arrow.up` design (NOT `arrow.up.circle.fill`)
- * - Button in ChatInput.tsx provides the circular background color
- * - This prevents "double circle" visual artifact from overlapping backgrounds
- * - Scales proportionally with size for consistent visual weight
- * - Round linecaps for authentic iOS aesthetic
- *
- * **CRITICAL**: Keep the default render arrow-only to prevent double-circle
- * artifacts. The deprecated circleColor path exists only for legacy callers.
- *
- * @see https://developer.apple.com/design/human-interface-guidelines/color
- * @see src/ui/theme/imessagePalette.ts for semantic color definitions
- * @see src/components/ChatInput.tsx renderSendButton for button background styling
- */
-export function SendIcon({
-  size = 24,
-  arrowColor: deprecatedArrowColor,
-  circleColor: deprecatedCircleColor,
-  isActive = true,
-}: SendIconProps) {
-  const finalArrowColor = deprecatedArrowColor ?? "#FFFFFF";
-  const arrowOpacity = isActive ? 1 : 0.55;
-
-  if (deprecatedCircleColor || deprecatedArrowColor) {
-    devWarn(
-      "[SendIcon] circleColor and arrowColor props are deprecated; prefer semantic button colors.",
-    );
-  }
-
+export function SendIcon({ size = 24, isActive = true }: SendIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      {deprecatedCircleColor ? (
-        <Circle cx="12" cy="12" r="10" fill={deprecatedCircleColor} />
-      ) : null}
-      {/* Up arrow - always white for contrast against button's colored background */}
-      {/* NO Circle element - button provides circular background to prevent double-circle */}
       <Path
         d="M12 8v8M8 12l4-4 4 4"
-        stroke={finalArrowColor}
-        opacity={arrowOpacity}
+        stroke="#FFFFFF"
+        opacity={isActive ? 1 : 0.55}
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"

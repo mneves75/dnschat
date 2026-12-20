@@ -6,6 +6,6 @@ describe("route gates", () => {
 
     expect(source).toContain('typeof __DEV__ === "undefined" || !__DEV__');
     expect(source).toContain("return <NotFound />");
-    expect(source).toContain("<DNSLogViewer maxEntries={50} />");
+    expect(source).toContain("<Logs />");
   });
 });

@@ -12,6 +12,7 @@ import { HapticFeedback } from "../utils/haptics";
 import { ClipboardService } from "../services/ClipboardService";
 import { ShareService } from "../services/ShareService";
 import { MessageContent } from "./MessageContent";
+import type { SafeMarkdownStyle } from "./SafeMarkdown";
 import { useTranslation } from "../i18n";
 import { useLocale } from "../context/SettingsContext";
 import { NativeMenu } from "./platform/NativeMenu";
@@ -30,6 +31,61 @@ const MONOSPACE_FONT = Platform.select({
 
 const MARKDOWN_LINK_PATTERN =
   /\[[^\]]+\]\((?:https:\/\/|mailto:)[^)]+\)|(?:https:\/\/|mailto:)\S+/i;
+
+const markdownStylesCache = new Map<string, SafeMarkdownStyle>();
+
+function getMarkdownStyles(
+  isDark: boolean,
+  textColor: string,
+  warningColor: string,
+  codeBg: string,
+  bodyFontSize: number,
+  bodyLineHeight: number,
+  bodyLetterSpacing: number | undefined,
+  footnoteFontSize: number,
+): SafeMarkdownStyle {
+  const key = `${isDark}:${textColor}:${warningColor}:${codeBg}:${bodyFontSize}:${bodyLineHeight}:${bodyLetterSpacing ?? ""}:${footnoteFontSize}`;
+  const cached = markdownStylesCache.get(key);
+  if (cached) {
+    return cached;
+  }
+  const style: SafeMarkdownStyle = {
+    body: {
+      color: textColor,
+      fontSize: bodyFontSize,
+      lineHeight: bodyLineHeight,
+      letterSpacing: bodyLetterSpacing,
+    },
+    code_inline: {
+      backgroundColor: codeBg,
+      color: warningColor,
+      paddingHorizontal: 4,
+      paddingVertical: 2,
+      borderRadius: 4,
+      fontSize: footnoteFontSize,
+      fontFamily: MONOSPACE_FONT,
+    },
+    code_block: {
+      backgroundColor: codeBg,
+      padding: LiquidGlassSpacing.sm,
+      borderRadius: getCornerRadius("input"),
+      marginVertical: LiquidGlassSpacing.xs,
+      fontFamily: MONOSPACE_FONT,
+    },
+    fence: {
+      backgroundColor: codeBg,
+      padding: LiquidGlassSpacing.sm,
+      borderRadius: getCornerRadius("input"),
+      marginVertical: LiquidGlassSpacing.xs,
+      fontFamily: MONOSPACE_FONT,
+    },
+  };
+  if (markdownStylesCache.size > 32) {
+    markdownStylesCache.clear();
+  }
+  markdownStylesCache.set(key, style);
+  return style;
+}
 
 interface MessageBubbleProps {
   message: Message;
@@ -122,37 +178,16 @@ function MessageBubbleComponent({
     },
   ];
 
-  const markdownStyles = {
-    body: {
-      color: textColor,
-      fontSize: typography.body.fontSize,
-      lineHeight: typography.body.lineHeight,
-      letterSpacing: typography.body.letterSpacing,
-    },
-    code_inline: {
-      backgroundColor: isDark ? palette.solid : palette.surface,
-      color: palette.warning,
-      paddingHorizontal: 4,
-      paddingVertical: 2,
-      borderRadius: 4,
-      fontSize: typography.footnote.fontSize,
-      fontFamily: MONOSPACE_FONT,
-    },
-    code_block: {
-      backgroundColor: isDark ? palette.solid : palette.surface,
-      padding: LiquidGlassSpacing.sm,
-      borderRadius: getCornerRadius("input"),
-      marginVertical: LiquidGlassSpacing.xs,
-      fontFamily: MONOSPACE_FONT,
-    },
-    fence: {
-      backgroundColor: isDark ? palette.solid : palette.surface,
-      padding: LiquidGlassSpacing.sm,
-      borderRadius: getCornerRadius("input"),
-      marginVertical: LiquidGlassSpacing.xs,
-      fontFamily: MONOSPACE_FONT,
-    },
-  };
+  const markdownStyles = getMarkdownStyles(
+    isDark,
+    textColor,
+    palette.warning,
+    isDark ? palette.solid : palette.surface,
+    typography.body.fontSize,
+    typography.body.lineHeight,
+    typography.body.letterSpacing,
+    typography.footnote.fontSize,
+  );
 
   // SF Symbols for the iOS native menu; the React Native menu on Android and
   // web shows titles only.

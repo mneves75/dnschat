@@ -103,6 +103,9 @@ const parseIosMajorVersion = (): number => {
   return 0;
 };
 
+let cachedGlassAvailabilityKey: string | null = null;
+let cachedGlassAvailability: GlassAvailability | null = null;
+
 const computeGlassAvailability = (): GlassAvailability => {
   if (Platform.OS !== "ios") {
     return {
@@ -112,21 +115,30 @@ const computeGlassAvailability = (): GlassAvailability => {
     };
   }
 
+  const key = `${Platform.OS}:${String(Platform.Version)}`;
+  if (cachedGlassAvailability && cachedGlassAvailabilityKey === key) {
+    return cachedGlassAvailability;
+  }
+
   const iosMajorVersion = parseIosMajorVersion();
+  let result: GlassAvailability;
 
   try {
     if (expoIsLiquidGlassAvailable() && expoIsGlassEffectAPIAvailable()) {
-      return {
+      result = {
         available: true,
         reason: "expo",
         iosMajorVersion,
       };
+      cachedGlassAvailabilityKey = key;
+      cachedGlassAvailability = result;
+      return result;
     }
   } catch {
     // expoIsLiquidGlassAvailable should be safe, but guard just in case.
   }
 
-  return {
+  result = {
     available: false,
     reason:
       iosMajorVersion < MIN_IOS_GLASS_VERSION
@@ -134,6 +146,9 @@ const computeGlassAvailability = (): GlassAvailability => {
         : "expo-unavailable",
     iosMajorVersion,
   };
+  cachedGlassAvailabilityKey = key;
+  cachedGlassAvailability = result;
+  return result;
 };
 
 export const buildFallbackStyle = (
@@ -323,21 +338,17 @@ export const LiquidGlassWrapper: React.FC<LiquidGlassProps> = ({
   const radius = shapeRadius(shape, cornerRadius);
 
   const baseContainerStyle = { borderRadius: radius };
-
-  const fallbackStyle = buildFallbackStyle(
-    variant,
-    isDark,
-    shape,
-    cornerRadius,
-    isInteractive,
-    { forceOpaque: reduceTransparency },
-  );
-
-  const tint = tintForVariant(variant, isDark, tintColor);
-
   const canRenderGlass = computeGlassAvailability().available;
 
   if (!canRenderGlass) {
+    const fallbackStyle = buildFallbackStyle(
+      variant,
+      isDark,
+      shape,
+      cornerRadius,
+      isInteractive,
+      { forceOpaque: reduceTransparency },
+    );
     return (
       <View style={[baseContainerStyle, fallbackStyle, style]} {...rest}>
         {children}
@@ -345,12 +356,15 @@ export const LiquidGlassWrapper: React.FC<LiquidGlassProps> = ({
     );
   }
 
+  const tint = tintForVariant(variant, isDark, tintColor);
+  const fallbackStyle = reduceTransparency
+    ? buildFallbackStyle(variant, isDark, shape, cornerRadius, isInteractive, {
+        forceOpaque: true,
+      })
+    : undefined;
+
   const { containerStyle, glassStyle } = splitGlassStyles(style);
-  const containerStyles = [
-    baseContainerStyle,
-    reduceTransparency ? fallbackStyle : undefined,
-    containerStyle,
-  ];
+  const containerStyles = [baseContainerStyle, fallbackStyle, containerStyle];
   const glassStyles = [baseContainerStyle, glassStyle];
 
   const glassContent = (
@@ -378,20 +392,6 @@ export const LiquidGlassWrapper: React.FC<LiquidGlassProps> = ({
 
   return <View style={containerStyles}>{glassContent}</View>;
 };
-
-export const LiquidGlassButton: React.FC<LiquidGlassProps> = ({
-  variant = "interactive",
-  shape = "capsule",
-  isInteractive = true,
-  ...rest
-}) => (
-  <LiquidGlassWrapper
-    variant={variant}
-    shape={shape}
-    isInteractive={isInteractive}
-    {...rest}
-  />
-);
 
 export const useLiquidGlassCapabilities = () => {
   // Subscribes first, so the shared store's native query is already in flight

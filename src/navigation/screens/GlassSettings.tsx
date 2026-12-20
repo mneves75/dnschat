@@ -22,10 +22,7 @@ import { useSettings } from "../../context/SettingsContext";
 import { useOnboarding } from "../../context/OnboardingContext";
 import { useTranslation } from "../../i18n";
 import { LOCALE_LABEL_KEYS } from "../../i18n/localeMeta";
-import {
-  DEFAULT_DNS_SERVER,
-  DEFAULT_SETTINGS,
-} from "../../context/settingsStorage";
+import { DEFAULT_DNS_SERVER } from "../../context/settingsStorage";
 import { DNSLogService } from "../../services/dnsLogService";
 import { DNSService } from "../../services/dnsService";
 import { StorageService } from "../../services/storageService";
@@ -75,13 +72,13 @@ export function GlassSettings() {
     updateEnableMockDNS,
     enableHaptics,
     updateEnableHaptics,
-    updateAccessibility,
     systemLocale,
     preferredLocale,
     availableLocales,
     updateLocale,
     themePreference,
     updateThemePreference,
+    resetSettings,
     loading,
   } = useSettings();
   const { loadChats } = useChat();
@@ -89,7 +86,7 @@ export function GlassSettings() {
   const { resetOnboarding } = useOnboarding();
   const palette = useImessagePalette();
   // Honour platform minimum touch targets (44pt iOS / 48dp Android) instead of
-  // hardcoding 44, matching ChatInput/Chat/LiquidGlassButton.
+  // hardcoding 44, matching ChatInput/Chat.
   const minimumTouchTarget = getMinimumTouchTarget();
   const { animatedStyle } = useScreenEntrance();
 
@@ -148,7 +145,7 @@ export function GlassSettings() {
   };
 
   // DNS Service options - llm.pieter.com is now the default (ch.at is offline)
-  // NOTE: intentionally NOT derived from getLLMServers(): that helper only
+  // NOTE: lists every selectable DNS server rather than only the default LLM chain entry.
   // returns the currently-online automatic-fallback servers (llm.pieter.com),
   // while this picker deliberately keeps ch.at selectable, and each entry maps
   // to a dedicated i18n key. Deriving would change the visible options/order.
@@ -246,12 +243,7 @@ export function GlassSettings() {
             // settings", and leaving transports/locale/theme/accessibility
             // untouched made the success toast a lie.
             try {
-              await updateDnsServer(DEFAULT_SETTINGS.dnsServer);
-              await updateEnableMockDNS(DEFAULT_SETTINGS.enableMockDNS);
-              await updateEnableHaptics(DEFAULT_SETTINGS.enableHaptics);
-              await updateLocale(DEFAULT_SETTINGS.preferredLocale);
-              await updateThemePreference(DEFAULT_SETTINGS.themePreference);
-              await updateAccessibility(DEFAULT_SETTINGS.accessibility);
+              await resetSettings();
             } catch (error) {
               devWarn("[GlassSettings] Failed to reset settings", error);
               appAlert(

@@ -28,14 +28,7 @@ import { LiquidGlassSpacing } from "../ui/theme/liquidGlassSpacing";
 import { useMotionReduction } from "../context/AccessibilityContext";
 import { TimingConfig, SpringConfig } from "../utils/animations";
 
-export type EmptyStateIconType =
-  | "chat"
-  | "logs"
-  | "search"
-  | "error"
-  | "profile"
-  | "home"
-  | "generic";
+export type EmptyStateIconType = "chat" | "logs" | "error";
 
 interface EmptyStateProps {
   /**
@@ -145,30 +138,6 @@ function LogsIcon({ size, color }: { size: number; color: string }) {
   );
 }
 
-function SearchIcon({ size, color }: { size: number; color: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 80 80" fill="none">
-      {/* Circle */}
-      <Circle cx="35" cy="35" r="20" fill={color} opacity={0.15} />
-      <Circle
-        cx="35"
-        cy="35"
-        r="20"
-        stroke={color}
-        strokeWidth={2.5}
-        fill="none"
-      />
-      {/* Handle */}
-      <Path
-        d="M50 50l18 18"
-        stroke={color}
-        strokeWidth={3}
-        strokeLinecap="round"
-      />
-    </Svg>
-  );
-}
-
 function ErrorIcon({ size, color }: { size: number; color: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 80 80" fill="none">
@@ -193,121 +162,19 @@ function ErrorIcon({ size, color }: { size: number; color: string }) {
   );
 }
 
-function ProfileIcon({ size, color }: { size: number; color: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 80 80" fill="none">
-      {/* Head */}
-      <Circle cx="40" cy="28" r="14" fill={color} opacity={0.15} />
-      <Circle
-        cx="40"
-        cy="28"
-        r="14"
-        stroke={color}
-        strokeWidth={2.5}
-        fill="none"
-      />
-      {/* Body */}
-      <Path
-        d="M16 68c0-13.3 10.7-24 24-24s24 10.7 24 24"
-        fill={color}
-        opacity={0.15}
-      />
-      <Path
-        d="M16 68c0-13.3 10.7-24 24-24s24 10.7 24 24"
-        stroke={color}
-        strokeWidth={2.5}
-        fill="none"
-        strokeLinecap="round"
-      />
-    </Svg>
-  );
-}
-
-function HomeIcon({ size, color }: { size: number; color: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 80 80" fill="none">
-      {/* House */}
-      <Path d="M40 12L10 36v32h60V36L40 12z" fill={color} opacity={0.15} />
-      <Path
-        d="M40 12L10 36v32h60V36L40 12z"
-        stroke={color}
-        strokeWidth={2.5}
-        fill="none"
-        strokeLinejoin="round"
-      />
-      {/* Door */}
-      <Rect
-        x="32"
-        y="48"
-        width="16"
-        height="20"
-        rx="2"
-        stroke={color}
-        strokeWidth={2.5}
-        fill="none"
-      />
-    </Svg>
-  );
-}
-
-function GenericIcon({ size, color }: { size: number; color: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 80 80" fill="none">
-      {/* Box */}
-      <Rect
-        x="15"
-        y="20"
-        width="50"
-        height="45"
-        rx="6"
-        fill={color}
-        opacity={0.15}
-      />
-      <Rect
-        x="15"
-        y="20"
-        width="50"
-        height="45"
-        rx="6"
-        stroke={color}
-        strokeWidth={2.5}
-        fill="none"
-      />
-      {/* Lid */}
-      <Path
-        d="M10 20h60"
-        stroke={color}
-        strokeWidth={2.5}
-        strokeLinecap="round"
-      />
-      {/* Handle */}
-      <Path
-        d="M30 20V15c0-2.8 2.2-5 5-5h10c2.8 0 5 2.2 5 5v5"
-        stroke={color}
-        strokeWidth={2.5}
-        fill="none"
-      />
-    </Svg>
-  );
-}
-
 const iconComponents: Record<
   EmptyStateIconType,
   React.FC<{ size: number; color: string }>
 > = {
   chat: ChatIcon,
   logs: LogsIcon,
-  search: SearchIcon,
   error: ErrorIcon,
-  profile: ProfileIcon,
-  home: HomeIcon,
-  generic: GenericIcon,
 };
 
 export function EmptyState({
   title,
   description,
-  iconType = "generic",
+  iconType = "chat",
   iconColor,
   actionLabel,
   onAction,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Animated, {
   useAnimatedStyle,
@@ -104,23 +104,26 @@ export function useStaggeredListValues(itemCount: number) {
     shouldReduceMotion ? 1 : 0,
     shouldReduceMotion ? 0 : 20,
   );
+  const animatedCountRef = useRef(0);
 
   useEffect(() => {
-    for (let i = 0; i < effectiveCount; i++) {
+    const startIndex = shouldReduceMotion ? 0 : animatedCountRef.current;
+    for (let i = startIndex; i < effectiveCount; i++) {
       if (shouldReduceMotion) {
         opacities[i]?.set(1);
         translates[i]?.set(0);
       } else {
-        const delay = i * 50;
+        const delay = (i - startIndex) * 50;
         opacities[i]?.set(withDelay(delay, withTiming(1, TimingConfig.normal)));
         translates[i]?.set(
           withDelay(delay, withSpring(0, SpringConfig.gentle)),
         );
       }
     }
-    // Restart the entrance only when the list size changes.
+    animatedCountRef.current = effectiveCount;
+    // Animate only newly appended items when the list grows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemCount]);
+  }, [effectiveCount, shouldReduceMotion]);
 
   return {
     opacities: opacities.slice(0, effectiveCount),

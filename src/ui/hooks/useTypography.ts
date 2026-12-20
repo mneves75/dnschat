@@ -1,9 +1,12 @@
+import { Platform } from "react-native";
 import {
   applyDynamicType,
   getTypographyForPlatform,
 } from "../theme/liquidGlassTypography";
 import type { TypographyScale } from "../theme/liquidGlassTypography";
 import { useFontSize } from "../../context/AccessibilityContext";
+
+const typographyCache = new Map<string, TypographyScale>();
 
 /**
  * useTypography Hook
@@ -26,10 +29,18 @@ export const useTypography = (): TypographyScale => {
     return baseTypography;
   }
 
-  return Object.fromEntries(
+  const cacheKey = `${Platform.OS}:${scale}`;
+  const cached = typographyCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const computed = Object.fromEntries(
     Object.entries(baseTypography).map(([key, style]) => [
       key,
       applyDynamicType(style, scale),
     ]),
   ) as TypographyScale;
+  typographyCache.set(cacheKey, computed);
+  return computed;
 };

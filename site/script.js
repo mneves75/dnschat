@@ -166,9 +166,15 @@ const translations = Object.freeze({
 
 const description = document.querySelector('meta[name="description"]');
 const languageButtons = document.querySelectorAll("[data-language]");
+const i18nElements = document.querySelectorAll("[data-i18n]");
+const i18nAriaLabelElements = document.querySelectorAll(
+  "[data-i18n-aria-label]",
+);
+const i18nAltElements = document.querySelectorAll("[data-i18n-alt]");
+const videoElements = document.querySelectorAll("video");
 
 const syncCaptionTracks = (language) => {
-  document.querySelectorAll("video").forEach((video) => {
+  videoElements.forEach((video) => {
     video.querySelectorAll('track[kind="captions"]').forEach((track) => {
       const trackLanguage = track.getAttribute("srclang") || track.srclang;
       const isSelected = trackLanguage === language;
@@ -191,21 +197,21 @@ const setLanguage = (language) => {
   document.title = messages.title;
   description?.setAttribute("content", messages.description);
 
-  document.querySelectorAll("[data-i18n]").forEach((element) => {
+  i18nElements.forEach((element) => {
     const key = element.dataset.i18n;
     if (key && messages[key]) {
       element.textContent = messages[key];
     }
   });
 
-  document.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
+  i18nAriaLabelElements.forEach((element) => {
     const key = element.dataset.i18nAriaLabel;
     if (key && messages[key]) {
       element.setAttribute("aria-label", messages[key]);
     }
   });
 
-  document.querySelectorAll("[data-i18n-alt]").forEach((element) => {
+  i18nAltElements.forEach((element) => {
     const key = element.dataset.i18nAlt;
     if (key && messages[key]) {
       element.setAttribute("alt", messages[key]);

@@ -1,11 +1,10 @@
-import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  Animated,
-  useWindowDimensions,
-} from "react-native";
+import React, { useEffect } from "react";
+import { View, Text, StyleSheet } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { useOnboarding } from "../../context/OnboardingContext";
 import { useImessagePalette } from "../../ui/theme/imessagePalette";
 import { useTypography } from "../../ui/hooks/useTypography";
@@ -19,27 +18,23 @@ export function OnboardingProgress() {
   const { currentStep, steps } = useOnboarding();
   const { t } = useTranslation();
   const { shouldReduceMotion } = useMotionReduction();
-  const { width: screenWidth } = useWindowDimensions();
 
   const progress = (currentStep + 1) / steps.length;
-  const progressWidth = Math.max(0, screenWidth - LiquidGlassSpacing.md * 2);
-  // useState initializer creates the value once and is safe to read during
-  // render (unlike a ref, whose `.current` cannot be accessed while rendering).
-  const [animatedWidth] = React.useState(() => new Animated.Value(0));
+  const animatedProgress = useSharedValue(shouldReduceMotion ? progress : 0);
 
-  // Effect: animate progress bar when onboarding step changes.
-  React.useEffect(() => {
+  // Effect: animate progress scaleX on the UI thread when step changes.
+  useEffect(() => {
     if (shouldReduceMotion) {
-      animatedWidth.setValue(progress);
+      animatedProgress.set(progress);
       return;
     }
 
-    Animated.timing(animatedWidth, {
-      toValue: progress,
-      duration: 300,
-      useNativeDriver: false,
-    }).start();
-  }, [animatedWidth, progress, shouldReduceMotion]);
+    animatedProgress.set(withTiming(progress, { duration: 300 }));
+  }, [animatedProgress, progress, shouldReduceMotion]);
+
+  const progressBarStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: animatedProgress.get() }],
+  }));
 
   return (
     <View style={styles.container}>
@@ -69,12 +64,7 @@ export function OnboardingProgress() {
             style={[
               styles.progressBar,
               { backgroundColor: palette.userBubble },
-              {
-                width: animatedWidth.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, progressWidth],
-                }),
-              },
+              progressBarStyle,
             ]}
           />
         </View>
@@ -123,8 +113,10 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   progressBar: {
+    width: "100%",
     height: "100%",
     borderRadius: 2,
+    transformOrigin: "left",
   },
   dotsContainer: {
     flexDirection: "row",

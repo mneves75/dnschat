@@ -43,6 +43,7 @@ interface SettingsContextValue {
   updateThemePreference: (preference: ThemePreference) => Promise<void>;
   accessibility: AccessibilityConfig;
   updateAccessibility: (config: AccessibilityConfig) => Promise<void>;
+  resetSettings: () => Promise<void>;
   loading: boolean;
 }
 
@@ -325,6 +326,18 @@ function useSettingsContextValue(): SettingsContextValue {
     );
   };
 
+  const resetSettings = async () => {
+    const defaults: PersistedSettings = {
+      ...DEFAULT_SETTINGS,
+      accessibility: { ...DEFAULT_SETTINGS.accessibility },
+    };
+    const { changed } = await persistSettings(() => defaults);
+    if (!changed) {
+      return;
+    }
+    await DNSLogService.recordSettingsEvent("Settings reset to defaults");
+  };
+
   const activeLocale = resolveLocale(settings.preferredLocale ?? systemLocale);
 
   const contextValue: SettingsContextValue = {
@@ -344,6 +357,7 @@ function useSettingsContextValue(): SettingsContextValue {
     updateThemePreference,
     accessibility: settings.accessibility,
     updateAccessibility,
+    resetSettings,
     loading,
   };
 

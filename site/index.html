@@ -22,7 +22,7 @@
 
     <header class="site-header">
       <a class="brand" href="#top" aria-label="DNSChat, início">
-        <img src="assets/dnschat-icon.png" alt="" width="36" height="36" />
+        <img src="assets/dnschat-icon.png" alt="" width="36" height="36" decoding="async" />
         <span>DNSChat</span>
       </a>
 
@@ -63,13 +63,19 @@
         </div>
 
         <figure class="hero-visual">
-          <img
-            src="assets/signal-path-hero.png"
-            alt="Fluxo abstrato de um sinal percorrendo uma rede até retornar como resposta"
-            data-i18n-alt="heroImageAlt"
-            width="1672"
-            height="941"
-          />
+          <picture>
+            <source srcset="assets/signal-path-hero.avif" type="image/avif" />
+            <source srcset="assets/signal-path-hero.webp" type="image/webp" />
+            <img
+              src="assets/signal-path-hero.png"
+              alt="Fluxo abstrato de um sinal percorrendo uma rede até retornar como resposta"
+              data-i18n-alt="heroImageAlt"
+              width="1672"
+              height="941"
+              fetchpriority="high"
+              decoding="async"
+            />
+          </picture>
           <figcaption data-i18n="heroCaption">Uma mensagem curta percorre o DNS; a resposta volta como um registro TXT.</figcaption>
         </figure>
       </section>
@@ -148,7 +154,10 @@
             </div>
             <video
               controls
-              preload="metadata"
+              preload="none"
+              width="1280"
+              height="720"
+              playsinline
               poster="assets/posters/dnschat-launch-poster.png"
               aria-describedby="launch-transcript"
             >
@@ -183,7 +192,10 @@
             </div>
             <video
               controls
-              preload="metadata"
+              preload="none"
+              width="1280"
+              height="720"
+              playsinline
               poster="assets/posters/dnschat-tutorial-poster.png"
               aria-describedby="tutorial-transcript"
             >
