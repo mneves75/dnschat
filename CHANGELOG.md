@@ -6,6 +6,90 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-20
+
+Build `94` -> `95`. Staging release `v4.5.0-beta1` (production submission
+remains blocked on standing provider-policy and unauthenticated-transport
+decisions documented in `SECURITY.md`).
+
+### Security
+
+- Reject slashless `https:host`, percent-encoded or non-ASCII authority bytes,
+  and ASCII control characters in external URL validation (`F1`), tested
+  directly against Expo's `whatwg-url-minimum` parser.
+- Show full `mailto:` scheme and query fields in link confirmation dialogs, and
+  reject `://`, whitespace, `<`, `>`, malformed `@` addresses, `%`/delimiters
+  in the local part, `%` in the domain, percent-encoded control bytes, and `#`
+  fragments (`F5`).
+- Serialize legacy encryption key read/protection through one
+  `readProtectInFlight` promise while isolating `createKeyInFlight`, and
+  recheck `cachedKey` after the read flight and before key creation (`F2`).
+- Verify `CHATS_KEY` still matches the snapshot before writing the corruption
+  backup in `recoverCorruptedPayload()` so cleared chats cannot be resurrected
+  (`F3`).
+- Stop Android `encodeDomainName()` from re-running `normalizeQueryName()`
+  after `requireQueryNameInZone()`, validating strict ASCII `[a-z0-9-]` labels
+  directly (`F4`, synced mirror + JVM regression test).
+- Enforce `DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS` (`16384`) for plain and
+  multipart TXT responses (`H2`), and strip `U+061C`, `U+200B`, `U+200E`,
+  `U+200F`, `U+2060`, `U+FEFF`, and stray/fake Unicode tag characters outside
+  the three standard RGI subdivision flags (`gbeng`, `gbsct`, `gbwls`) while
+  preserving `U+200C` (ZWNJ) and `U+200D` (ZWJ) (`H3`).
+- Split `.github/workflows/pages.yml` into least-privilege `build` and `deploy`
+  jobs with full commit SHA pinning and a CI policy test (`H8`).
+- Refresh Expo SDK 57 patches (`expo` `57.0.34`, `@expo/cli` `57.0.35`, and
+  local Expo CocoaPods) and document four moderate test/SVG-only advisories in
+  `pnpm-workspace.yaml` (recheck `2027-02-01`).
+- Add redacted December 2026 audit report in
+  `docs/technical/AUDIT-REPORT-2026-12.md`.
+
+### Added
+
+- Eight explicit state machines under `src/machines/` and six TLC-compatible
+  TLA+ specifications under `specs/tla/` with `pnpm run verify:tla` (wired into
+  `verify:all`; run locally with `-- --require-everystate`) and model trace
+  conformance suite `__tests__/tlaConformance.spec.ts`.
+- Four `fast-check` (`^3.23.2`) property suites under `__tests__/properties/`
+  covering `cccc` cognitive complexity `> 5` and regex targets with Unicode
+  generators and deterministic positive controls, plus extended iOS/Android
+  native harness checks.
+
+### Fixed
+
+- Remove `hideSeqRef` capture from `Toast` exit-spring worklet callback so
+  Worklets 0.10.x cannot freeze sequence checks and break `onDismiss` on native
+  iOS/Android.
+- Track active load requests in `ChatContext` so `createChat`, `deleteChat`,
+  and `clearAllChats` superseding a pending load never trap `isLoading` at
+  `true`; reload surviving history when a mutation supersedes an active load;
+  rethrow `deleteChat` failures so the chat route stays mounted; wire Settings
+  clear through `useChat().clearAllChats()`.
+- Compare native `DNSError(TIMEOUT)` against the overall 20-second query
+  deadline rather than the 10-second per-rung deadline so fallback to UDP/TCP
+  continues when budget remains.
+- Move `ChatInput` refocus task cancellation to an unmount-only effect so
+  parent re-renders during send do not cancel keyboard refocus.
+- Fix concurrency, wire-boundary, and UI lifecycle defects surfaced by local
+  TLA-ts (`tla@0.0.22`) verification across `dnsWire`, `txtResponse`,
+  `settingsStorage`, `dnsService`, `dnsLogService`, `modules/dns-native`, and
+  onboarding/UI components.
+
+### Changed
+
+- Optimize hot paths: shared `SkeletonShimmerProvider`, cached typography/HC
+  palette/Markdown styles/glass availability, `formatHourMinute` replacing
+  `date-fns/format` (`24.9x` faster in microbenchmark), atomic
+  `resetSettings()`, Reanimated `scaleX` onboarding progress, and
+  newly-appended-only list stagger animations.
+- Modernize `site/`: resized `dnschat-icon.png` (`1.19 MB` -> `23 KB`), added
+  AVIF/WebP hero sources (`20 KB` / `28 KB`), `<picture>` with
+  `fetchpriority="high"`, `preload="none"` video, `content-visibility: auto` on
+  below-the-fold sections, cached DOM lists, and `srcset` validation.
+- Remove unused code (`platformColors.ts`, `DNSLogViewer.tsx`, unused icon
+  variants, animation presets, deprecated props, `parseProfileHandle`,
+  `getLLMServers`/`LLM_DNS_SERVERS`, `isDnsJavaAvailable`/`DNS_PORT`) and
+  prune five redundant/spelling test files.
+
 ## [4.4.9] - 2026-09-30
 
 Build `93` -> `94`. Internal TestFlight `v4.4.9-beta1` from `1ddfe09`,

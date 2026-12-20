@@ -29,6 +29,21 @@ Please do not open public issues for security vulnerabilities.
 
 ## Current Security Baseline
 
+The December 2026 audit (`docs/technical/AUDIT-REPORT-2026-12.md`, release
+`4.5.0` build `95`) covers OWASP MASVS 2.1.0 plus native DNS parsers,
+encrypted-storage recovery, external URL confirmation, Markdown rendering,
+static site assets, CI workflows, supply chain, and formal state-machine
+models. It confirmed zero Critical/High issues, one Medium (`F1`: percent-encoded
+lookalike host spoofing under Expo's `whatwg-url-minimum`), and four Low
+defects (`F2`–`F5`: legacy key migration single-flight + concurrent first-write
+race, corruption-backup resurrection race, Android post-zone-check
+renormalization, and `mailto:` scheme/query/header-injection spoofing). All five
+defects and three hardening items (`H2` `16384`-char TXT cap, `H3` expanded
+invisible/bidi/stray-tag sanitization preserving ZWNJ/ZWJ and the three RGI
+subdivision flags, and `H8` split least-privilege `pages.yml` jobs) are fixed;
+remaining defense-in-depth items (`H1`, `H4`–`H7`, `H9`–`H13`) are tracked in
+the report.
+
 The September 2026 audit covers native DNS parsing, encrypted-storage corruption
 handling, model-output rendering, dependency/secret checks and verification
 scripts. See `docs/technical/AUDIT-PLAN-2026-09.md` for scope and `MEMORY.md` for
@@ -108,10 +123,13 @@ The 2026-09-15 pre-production review (4.4.5) closed these gaps:
 - `decode-uri-component` GHSA-vcc3-ghjq-m6fr is fixed by a scoped `^0.5.0`
   override and a one-line pnpm patch migrating `query-string` to its default
   export. An executable Metro regression verifies the installed consumer and
-  decoder together. `pnpm audit` runs with no suppressions: the two
-  `image-size` entries were removed in 4.4.5 because the package has not been
-  in the dependency tree since 4.3.6. Any future suppression needs a blocker,
-  reachability argument and recheck date in `pnpm-workspace.yaml`.
+  decoder together. Four moderate advisories (`GHSA-c6wh-w8c3-cv3g`,
+  `GHSA-4x64-245j-54h4`, `GHSA-2xp8-p559-r942`, `GHSA-9j36-46c5-8qff`; test-only
+  `glob` and unreachable SVG `css-what` paths) are documented under
+  `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` with recheck date
+  `2027-02-01`. `pnpm audit` exits `0` with zero Critical or High advisories.
+  Any suppression needs a blocker, reachability argument and recheck date in
+  `pnpm-workspace.yaml`.
 - Secret scanning passes with `gitleaks detect --source . --redact --no-banner --config .gitleaks.toml`.
 - Public-repo leak prevention uses defense in depth: local `gitleaks`,
   `pnpm run verify:public-redaction`, repo hygiene tests, GitHub secret scanning,

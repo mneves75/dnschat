@@ -227,6 +227,7 @@ Run locally:
 - `pnpm run lint`
 - `pnpm run test --bail`
 - `pnpm run test:native`
+- `pnpm run verify:tla -- --require-everystate` (model checks for `src/machines/` and `specs/tla/`)
 - `gitleaks detect --source . --redact --no-banner --config .gitleaks.toml`
 
 CI enforces:

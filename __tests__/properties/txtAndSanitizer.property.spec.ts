@@ -56,7 +56,10 @@ describe("property: txtResponse, sanitizer, server validation, and settings migr
         expect(UNSAFE_CHARS.test(once)).toBe(false);
         expect(
           UNSAFE_TAG_CHARS.test(
-            once.replace(/\u{1F3F4}[\u{E0020}-\u{E007E}]{1,30}\u{E007F}/gu, ""),
+            once.replace(
+              /\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F}/gu,
+              "",
+            ),
           ),
         ).toBe(false);
       }),

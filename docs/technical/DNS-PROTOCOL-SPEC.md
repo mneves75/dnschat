@@ -69,11 +69,23 @@ Parsing rules (implemented by `parseTXTResponse(txtRecords)`):
    - Each record must be `partNumber/totalParts:content`.
    - `totalParts` is taken from the first parsed part.
    - Parts are keyed by `partNumber`; duplicates are allowed only if content is identical.
+   - Any part declaring `totalParts <= 0`, `totalParts > MAX_TXT_PARTS` (`64`),
+     or out-of-range index (`partNumber < 1` or `partNumber > totalParts`) is
+     rejected with `DNSError(INVALID_RESPONSE)`.
    - The response must contain exactly `totalParts` unique parts `1..totalParts`.
    - Join `content` in order `1..N`.
 4. Mixing plain and multipart records is rejected as an invalid response.
-5. Sanitize the assembled response by removing unsafe control and bidi
-   characters; reject it if it is empty after sanitization.
+5. Assembled plain or multipart TXT responses exceeding
+   `DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS` (`16384` characters) are rejected
+   before sanitization and Markdown rendering.
+6. Sanitize the assembled response by removing unsafe C0/C1 control characters
+   (keeping `\n` and `\t`), invisible directional marks (`U+061C`, `U+200B`,
+   `U+200E`, `U+200F`, `U+2060`, `U+FEFF`), bidi overrides/isolates
+   (`U+202A`–`U+202E`, `U+2066`–`U+2069`), and Unicode tag characters
+   (`U+E0000`–`U+E007F`) outside the three standard RGI subdivision flags
+   (`gbeng`, `gbsct`, `gbwls`). `U+200C` (ZWNJ) and `U+200D` (ZWJ) are
+   preserved for Persian text and joined emoji. Reject the response if it is
+   empty after sanitization.
 
 ## Response validation
 
@@ -86,7 +98,10 @@ Native UDP resolvers (iOS/Android) and JS UDP/TCP fallbacks validate DNS respons
   - QNAME equals the normalized query name (lowercased, sanitized).
   - QTYPE is TXT (16) and QCLASS is IN (1).
 - Accepted TXT answers must also match the original owner name and IN class.
-- DNS name parsing handles compression pointers with strict bounds checks and a small max-jump guard. Expanded names must fit 255 wire octets, including label-length octets and the terminating root; compression does not bypass this limit.
+- DNS name parsing handles backward-only compression pointers (`>= 12` and
+  `< currentOffset`) with strict bounds checks and a small max-jump guard.
+  Expanded names must fit 255 wire octets, including label-length octets and
+  the terminating root; compression does not bypass this limit.
 - JS checks record-decoder consumption against each declared RDLENGTH, including authority and additional records. A non-TXT record cannot hide a different answer boundary from name validation. Non-hostname labels in unrelated authority/additional owners remain allowed.
 - JS UDP additionally rejects unexpected source metadata when the selected resolver is an explicit IPv4 address (source port must always match, and source address must match for IPv4-literal resolvers).
 

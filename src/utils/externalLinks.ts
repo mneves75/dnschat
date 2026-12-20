@@ -93,6 +93,9 @@ export function isAllowedExternalUrl(url: string): boolean {
       return true;
     }
 
+    if (parsed.hash !== "") {
+      return false;
+    }
     return isValidMailtoTarget(parsed.pathname, parsed.search);
   } catch {
     return false;

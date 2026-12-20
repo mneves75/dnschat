@@ -17,10 +17,11 @@ Serialize native builds and device interaction. For iOS/Swift changes, verify th
 
 DNSChat sends short prompts as DNS TXT queries. No accounts, API keys or tracking; local history is encrypted. DNS itself is observable and unauthenticated.
 
-- Stack: Expo SDK 57 (`expo@57.0.26`), React Native 0.86.3, React 19.2.3, TypeScript 6, Hermes, New Architecture.
+- Stack: Expo SDK 57 (`expo@57.0.34`), React Native 0.86.3, React 19.2.3, TypeScript 6, Hermes, New Architecture.
 - Default resolver: `llm.pieter.com:53`, the only automatic-chain server. `ch.at:53` is selectable but not an automatic fallback.
 - `entry.tsx` bootstraps crypto before `expo-router/entry`; `app/_layout.tsx` owns providers and initialization.
 - Routes exist only under `app/`. `src/navigation/screens/` contains screen components consumed by routes.
+- `src/machines/` holds explicit state-machine models paired with TLC TLA+ specs under `specs/tla/` (checked by `pnpm run verify:tla`).
 - `src/services/dnsService.ts` owns transport orchestration; `dnsWire.ts` owns DNS encoding, decoding, TCP framing and response validation.
 - `src/services/storageService.ts`, `encryptionService.ts`, `dnsLogService.ts` own persistence, encryption and logs.
 - `src/context/settingsStorage.ts` owns defaults and settings migration.
@@ -33,7 +34,7 @@ DNSChat sends short prompts as DNS TXT queries. No accounts, API keys or trackin
 - Keep the transport order native -> UDP -> TCP -> optional mock. Web uses mock; neither JS nor Android has DNS-over-HTTPS.
 - One absolute 20-second budget covers retries, backoff and transports. Each rung is capped at 10 seconds; native converts the deadline once to a monotonic budget capped at 9.5 seconds.
 - Backgrounding invalidates in-flight work and closes sockets/cancels native work. An expired or cancelled lifecycle cannot start another fallback or accept a stale result.
-- Prompt limit is 120 before sanitization; output is one lowercase alphanumeric/dash label of at most 63 characters. Do not change limits or sanitizer without native + JS tests and docs.
+- Prompt limit is 120 before sanitization; output is one lowercase alphanumeric/dash label of at most 63 characters. Assembled TXT responses are capped at `MAX_TXT_RESPONSE_CHARS` (`16384`). Do not change limits or sanitizer without native + JS tests and docs.
 - Resolver choices stay allowlisted in `modules/dns-native/constants.ts`. Never add arbitrary server input. Native accepts port 53 and the two LLM zones only; native allowlists must match each other and be a subset of the JS allowlist.
 - Keep Android native exchanges under the owned raw UDP operation; do not reintroduce an unowned alias-following resolver. Pin every query to its selected zone and preserve DNS label boundaries with ASCII-only case normalization. Validate packet/question/answer boundaries and expanded DNS-name length.
 - Never log prompts, TXT responses, keys, credentials or device identifiers in production. Corruption handling must not store plaintext payload fragments in diagnostic metadata.
@@ -60,7 +61,7 @@ DNSChat sends short prompts as DNS TXT queries. No accounts, API keys or trackin
 
 ## Validation and review
 
-Use the smallest relevant check while editing. The full closeout gate is `pnpm run verify:all`; run it before committing. It includes native module tests and security scans. Run `pnpm run verify:video` only when `marketing/video` changes. For a full source/security sweep also run `asc doctor`, the local DNS harness, and the native build/runtime proof described in `docs/agents/development.md`. A skipped artifact check is not build evidence.
+Use the smallest relevant check while editing. The full closeout gate is `pnpm run verify:all`; run it before committing. It includes native module tests, `verify:tla` (skips if `everystate` is absent; run locally with `pnpm run verify:tla -- --require-everystate`) and security scans. Run `pnpm run verify:video` only when `marketing/video` changes. For a full source/security sweep also run `asc doctor`, the local DNS harness, and the native build/runtime proof described in `docs/agents/development.md`. A skipped artifact check is not build evidence.
 
 Visible changes require a real compiled-app UI pass. Prefer a running simulator/emulator with accessibility/component-tree frames for taps rather than deriving tap coordinates from screenshots; Expo Go and Expo dev-client are not valid proof. Stop only automation services started for devices used by this session.
 

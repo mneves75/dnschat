@@ -31,16 +31,25 @@ describe("sanitizeLLMResponseText", () => {
     ).toBe("abcdefghijk");
   });
 
-  it("preserves ZWNJ, ZWJ sequences, and valid subdivision flag tags while stripping stray tags", () => {
+  it("preserves ZWNJ, ZWJ sequences, and the three RGI subdivision flags while stripping fake flag payloads and stray tags", () => {
     const persianZwnj = "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645";
     const familyZwj = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
     const englandFlag =
       "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+    const scotlandFlag =
+      "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}";
+    const walesFlag =
+      "\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}";
+    const fakeFlag =
+      "\u{1F3F4}\u{E0049}\u{E0047}\u{E004E}\u{E004F}\u{E0052}\u{E0045}\u{E007F}";
     const strayTags = `a\u{E0041}\u{E0042}\u{E007F}b`;
 
     expect(sanitizeLLMResponseText(persianZwnj)).toBe(persianZwnj);
     expect(sanitizeLLMResponseText(familyZwj)).toBe(familyZwj);
     expect(sanitizeLLMResponseText(englandFlag)).toBe(englandFlag);
+    expect(sanitizeLLMResponseText(scotlandFlag)).toBe(scotlandFlag);
+    expect(sanitizeLLMResponseText(walesFlag)).toBe(walesFlag);
+    expect(sanitizeLLMResponseText(fakeFlag)).toBe("\u{1F3F4}");
     expect(sanitizeLLMResponseText(strayTags)).toBe("ab");
   });
 

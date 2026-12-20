@@ -219,10 +219,12 @@ export function ChatProvider({ children }: ChatProviderProps) {
   };
 
   const deleteChat = async (chatId: string): Promise<void> => {
+    const hadActiveLoad = activeLoadRequestsRef.current > 0;
     try {
       deletedChatIdsRef.current.add(chatId);
       loadGenerationRef.current += 1;
       await StorageService.deleteChat(chatId);
+      const supersededLoad = hadActiveLoad || activeLoadRequestsRef.current > 0;
       // Deleting a chat also removes its DNS log records. Best-effort: the chat
       // is already gone, and a failed log write keeps the previous log state.
       await DNSLogService.purgeChat(chatId).catch((purgeError: unknown) => {
@@ -233,6 +235,9 @@ export function ChatProvider({ children }: ChatProviderProps) {
       setCurrentChat((previous) => (previous?.id === chatId ? null : previous));
 
       setError(null);
+      if (supersededLoad) {
+        void loadChats();
+      }
     } catch (err) {
       deletedChatIdsRef.current.delete(chatId);
       devWarn("[ChatContext] Failed to delete chat", err);

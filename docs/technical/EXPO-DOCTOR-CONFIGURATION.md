@@ -3,8 +3,8 @@
 This repo intentionally uses a few package metadata exclusions, but the current
 baseline is expected to pass Expo Doctor.
 
-Current verified baseline: `pnpm run verify:expo-doctor` passes 19/19 checks on
-`2026-05-24`.
+Current verified baseline: `pnpm run verify:expo-doctor` passes 20/20 checks on
+`2026-12-20`.
 
 ## Why ios/ + android/ exist (and stay committed)
 
@@ -34,6 +34,12 @@ back to TCP or Mock.
 ### `react-native-tcp-socket`
 
 Used for DNS-over-TCP fallback (port 53) when UDP is blocked.
+
+### `react-native-edge-to-edge`
+
+Excluded from React Native Directory metadata checks because Expo SDK 57 ships
+compatible edge-to-edge support and the plugin remains configured directly in
+`app.json`.
 
 ### `@dnschat/dns-native`
 

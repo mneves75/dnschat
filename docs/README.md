@@ -24,8 +24,10 @@ Developer documentation for DNSChat. Code is the source of truth — these docs 
 ## Verification and release state
 
 Current candidate proof and known blockers live in `MEMORY.md`; older build
-results do not establish the state of a newer binary. The September audit plan
-and its decisions are in `docs/technical/AUDIT-PLAN-2026-09.md`.
+results do not establish the state of a newer binary. The December 2026
+security audit report is in `docs/technical/AUDIT-REPORT-2026-12.md`; the
+September audit plan and its decisions are in
+`docs/technical/AUDIT-PLAN-2026-09.md`.
 
 Use `docs/agents/development.md` for focused checks, full gates, compiled-app QA,
 profiling and worktree isolation. Argent MCP is the only runtime proof surface.

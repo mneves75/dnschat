@@ -7,7 +7,7 @@ DNS TXT queries (default DNS server: `llm.pieter.com`). The app includes:
 - JavaScript fallback transports (UDP/TCP) for constrained networks
 - An in-app Logs screen to inspect attempts, failures, and fallbacks
 
-[![Version](https://img.shields.io/badge/version-4.4.9-blue.svg)](.)
+[![Version](https://img.shields.io/badge/version-4.5.0-blue.svg)](.)
 [![React Native](https://img.shields.io/badge/React%20Native-0.86.3-blue.svg)](https://reactnative.dev/)
 [![Expo](https://img.shields.io/badge/Expo-57.0.x-black.svg)](https://expo.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0.x-blue.svg)](https://www.typescriptlang.org/)
@@ -31,7 +31,7 @@ DNS TXT queries (default DNS server: `llm.pieter.com`). The app includes:
 
 ## Tech stack
 
-- App version: `4.4.9` (build `94`, internal TestFlight `v4.4.9-beta1`); distribution status is recorded in the [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md).
+- App version: `4.5.0` (build `95`, internal staging tag `v4.5.0-beta1`); distribution status is recorded in the [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md) and December 2026 audit report in [AUDIT-REPORT-2026-12.md](docs/technical/AUDIT-REPORT-2026-12.md).
 - Expo workflow: Expo Router + EAS-compatible native config
 - Expo SDK: `57.0.x`
 - React: `19.2.3`
@@ -70,7 +70,9 @@ port 53.
 
 DNS packet encoding, DNS-over-TCP framing, decoded-response validation, and TXT
 record extraction live in `src/services/dnsWire.ts`; `dnsService.ts` owns the
-transport chain, retries, logging, and server fallback orchestration.
+transport chain, retries, logging, and server fallback orchestration. Explicit
+state-machine models live under `src/machines/` with TLC TLA+ specifications
+under `specs/tla/` (`pnpm run verify:tla`).
 
 ## Quick start
 

@@ -84,6 +84,11 @@ describe("external link userinfo spoofing", () => {
         "mailto:user@example.com?subject=x%0d%0aBcc:evil@example.com",
       ),
     ).toBe(false);
+    expect(
+      isAllowedExternalUrl(
+        "mailto:support@dnschat.app#x%0d%0aBcc:evil@example.com",
+      ),
+    ).toBe(false);
     expect(isAllowedExternalUrl("mailto:support@dnschat.app")).toBe(true);
     expect(
       isAllowedExternalUrl(

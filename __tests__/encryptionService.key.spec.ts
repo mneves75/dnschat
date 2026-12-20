@@ -393,8 +393,10 @@ describe("encryptionService key handling", () => {
         if (key === KEY) {
           firstKeyReadCalls += 1;
           if (firstKeyReadCalls === 2) {
+            const snapshot = await realGet(key);
             writer2ReadReady();
             await holdWriter2Read;
+            return snapshot;
           }
         }
         return realGet(key);

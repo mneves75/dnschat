@@ -107,4 +107,31 @@ describe("DNSService native retry integration", () => {
       fixedNow + DNS_CONSTANTS.QUERY_TIMEOUT_MS,
     );
   });
+
+  it("falls back to UDP when native reports a per-rung deadline timeout before the overall query budget expires", async () => {
+    mockedNativeDNS.queryTXT.mockReset();
+    mockedNativeDNS.queryTXTUDP.mockReset();
+    const fixedNow = 1_800_000_000_000;
+    const nowSpy = jest.spyOn(Date, "now").mockReturnValue(fixedNow);
+    try {
+      mockedNativeDNS.queryTXT.mockRejectedValueOnce(
+        new DNSError(DNSErrorType.TIMEOUT, "native deadline exceeded"),
+      );
+      mockedNativeDNS.queryTXTUDP.mockResolvedValueOnce([
+        "Recovered via UDP after native timeout",
+      ]);
+
+      const result = await DNSService.queryLLM(
+        "timeout fallback",
+        "ch.at",
+        false,
+      );
+
+      expect(mockedNativeDNS.queryTXT).toHaveBeenCalledTimes(1);
+      expect(mockedNativeDNS.queryTXTUDP).toHaveBeenCalledTimes(1);
+      expect(result).toBe("Recovered via UDP after native timeout");
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
 });
