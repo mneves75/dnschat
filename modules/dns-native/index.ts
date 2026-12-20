@@ -144,6 +144,7 @@ export class NativeDNS implements NativeDNSModule {
   private readonly nativeModule: NativeDNSModule | null;
   private capabilities: DNSCapabilities | null = null;
   private capabilitiesTimestamp = 0;
+  private capabilitiesGeneration = 0;
   private sanitizerConfigurationPromise: Promise<void> | null = null;
   private sanitizerConfigurationError: Error | null = null;
   private sanitizerConfigurationPermanentFailure = false;
@@ -539,47 +540,61 @@ export class NativeDNS implements NativeDNSModule {
       return this.capabilities;
     }
 
-    try {
-      await this.ensureSanitizerConfigured();
-    } catch (error) {
-      debugWarn("Failed to check DNS availability:", error);
-      const unavailableCapabilities: DNSCapabilities = {
-        available: false,
-        platform:
-          Platform.OS === "ios" || Platform.OS === "android"
-            ? Platform.OS
-            : "web",
-        supportsCustomServer: false,
-        supportsAsyncQuery: false,
-      };
-      this.capabilities = unavailableCapabilities;
-      this.capabilitiesTimestamp = now;
-      return unavailableCapabilities;
-    }
-
-    // RACE CONDITION FIX: Create promise lock before async operation
-    this.capabilitiesPromise = (async () => {
+    const generation = this.capabilitiesGeneration;
+    let probe: Promise<DNSCapabilities> | null = null;
+    probe = (async (): Promise<DNSCapabilities> => {
       try {
-        this.capabilities = await this.nativeModule!.isAvailable();
-        this.capabilitiesTimestamp = Date.now();
-        return this.capabilities;
+        await this.ensureSanitizerConfigured();
       } catch (error) {
         debugWarn("Failed to check DNS availability:", error);
-        this.capabilities = {
+        const unavailableCapabilities: DNSCapabilities = {
+          available: false,
+          platform:
+            Platform.OS === "ios" || Platform.OS === "android"
+              ? Platform.OS
+              : "web",
+          supportsCustomServer: false,
+          supportsAsyncQuery: false,
+        };
+        if (
+          this.sanitizerConfigurationPermanentFailure &&
+          generation === this.capabilitiesGeneration
+        ) {
+          this.capabilities = unavailableCapabilities;
+          this.capabilitiesTimestamp = Date.now();
+        }
+        return unavailableCapabilities;
+      }
+
+      try {
+        const result = await this.nativeModule!.isAvailable();
+        if (generation === this.capabilitiesGeneration) {
+          this.capabilities = result;
+          this.capabilitiesTimestamp = Date.now();
+        }
+        return result;
+      } catch (error) {
+        debugWarn("Failed to check DNS availability:", error);
+        const unavailableCapabilities: DNSCapabilities = {
           available: false,
           platform: "web",
           supportsCustomServer: false,
           supportsAsyncQuery: false,
         };
-        this.capabilitiesTimestamp = Date.now();
-        return this.capabilities;
+        if (generation === this.capabilitiesGeneration) {
+          this.capabilities = unavailableCapabilities;
+          this.capabilitiesTimestamp = Date.now();
+        }
+        return unavailableCapabilities;
       } finally {
-        // Clear the promise lock after completion
-        this.capabilitiesPromise = null;
+        if (this.capabilitiesPromise === probe) {
+          this.capabilitiesPromise = null;
+        }
       }
     })();
 
-    return this.capabilitiesPromise;
+    this.capabilitiesPromise = probe;
+    return probe;
   }
 
   /**
@@ -587,8 +602,10 @@ export class NativeDNS implements NativeDNSModule {
    * Call this when network conditions change (e.g., WiFi <-> cellular).
    */
   invalidateCapabilities(): void {
+    this.capabilitiesGeneration += 1;
     this.capabilities = null;
     this.capabilitiesTimestamp = 0;
+    this.capabilitiesPromise = null;
   }
 
   /**
@@ -603,7 +620,7 @@ export class NativeDNS implements NativeDNSModule {
    * Reset cached capabilities (useful for testing)
    */
   resetCapabilities(): void {
-    this.capabilities = null;
+    this.invalidateCapabilities();
   }
 }
 

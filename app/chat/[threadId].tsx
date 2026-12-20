@@ -39,11 +39,13 @@ export default function ChatRoute() {
     React.useState(false);
   const lastAttemptedRef = React.useRef<string | null>(null);
   const createAttemptsRef = React.useRef(0);
+  const [isDeletingRouteChat, setIsDeletingRouteChat] = React.useState(false);
   const routeChat = resolveRouteChat(chats, currentChat, normalizedThreadId);
   const isMissingRouteChat = Boolean(
     normalizedThreadId &&
     !isLoading &&
     !isRouteHydrating &&
+    !isDeletingRouteChat &&
     !routeChat &&
     (hasAttemptedRouteLoad || chats.length > 0),
   );
@@ -57,6 +59,8 @@ export default function ChatRoute() {
   React.useEffect(() => {
     lastAttemptedRef.current = null;
     createAttemptsRef.current = 0;
+    setIsDeletingRouteChat(false);
+    setHasAttemptedRouteLoad(false);
   }, [normalizedThreadId]);
 
   // Effect: load chats lazily when a thread route is hit without cached data.
@@ -175,7 +179,12 @@ export default function ChatRoute() {
         {
           text: t("common.clear"),
           style: "destructive",
-          onPress: () => deleteChat(routeChat.id),
+          onPress: () => {
+            setIsDeletingRouteChat(true);
+            void deleteChat(routeChat.id).then(() => {
+              replace("/(tabs)");
+            });
+          },
         },
       ],
     );

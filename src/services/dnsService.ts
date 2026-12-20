@@ -29,7 +29,7 @@ import {
 } from "./dnsWire";
 export { validateDecodedDnsResponseForTxt } from "./dnsWire";
 import { devLog, devLogArgs, devLogLazy } from "../utils/devLog";
-import { wait } from "../utils/wait";
+import { classifyNativeQueryError } from "../machines/dnsQueryMachine";
 
 // Invariant: total elapsed time for one queryLLM call across retries and
 // transports must not exceed this budget.
@@ -716,6 +716,7 @@ export class DNSService {
         // the final response covers every transport (native, UDP, TCP, mock).
         const safeResponse = sanitizeLLMResponseText(result.response);
 
+        this.assertLifecycleActive(lifecycleToken);
         try {
           await DNSLogService.endQuery(
             queryId,
@@ -892,8 +893,11 @@ export class DNSService {
           details: `Waiting ${Math.min(retryDelay, remainingBudgetMs)}ms`,
         });
 
-        // Exponential backoff
-        await wait(Math.min(retryDelay, remainingBudgetMs));
+        // Exponential backoff cancellable immediately on app backgrounding.
+        await this.waitForBackoff(
+          Math.min(retryDelay, remainingBudgetMs),
+          lifecycleToken,
+        );
         this.assertLifecycleActive(lifecycleToken);
       }
     }
@@ -901,6 +905,36 @@ export class DNSService {
     throw new Error(
       `DNS query failed after ${this.MAX_RETRIES} attempts to ${targetServer}:${targetPort}`,
     );
+  }
+
+  private static waitForBackoff(
+    delayMs: number,
+    lifecycleToken: QueryLifecycleToken,
+  ): Promise<void> {
+    this.assertLifecycleActive(lifecycleToken);
+    if (delayMs <= 0) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this.activeJSTransportCancellations.delete(cancelForBackground);
+      };
+      const cancelForBackground = () => {
+        if (settled) return;
+        cleanup();
+        reject(new DNSBackgroundCancellationError());
+      };
+      const timer = setTimeout(() => {
+        if (settled) return;
+        cleanup();
+        resolve();
+      }, delayMs);
+      this.activeJSTransportCancellations.add(cancelForBackground);
+    });
   }
 
   private static async performNativeUDPQuery(
@@ -1339,10 +1373,9 @@ export class DNSService {
           this.vLog("TCP: Received data, length:", data.length);
 
           // SECURITY: Prevent memory exhaustion from malicious oversized responses
-          if (
-            responseBuffer.length + data.length >
-            this.MAX_DNS_RESPONSE_SIZE
-          ) {
+          const maxBufferedBytes =
+            this.MAX_DNS_RESPONSE_SIZE + (prefixConsumed ? 0 : 2);
+          if (responseBuffer.length + data.length > maxBufferedBytes) {
             cleanup();
             reject(
               new Error(
@@ -1420,6 +1453,7 @@ export class DNSService {
               host: dnsServer,
             },
             (connectResult: unknown) => {
+              if (settled) return;
               this.vLog("TCP: Connected successfully");
               this.vLog("TCP: Connect result:", connectResult);
               try {
@@ -1718,22 +1752,31 @@ export class DNSService {
                 this.vLog("NATIVE: Error code:", details.code);
                 this.vLog("NATIVE: Error details:", safeStringify(nativeError));
 
-                if (details.message.includes("timeout")) {
+                const errorKind = classifyNativeQueryError(nativeError, (e) =>
+                  this.isQueryBudgetError(e),
+                );
+                if (
+                  errorKind === "budget" ||
+                  (nativeError instanceof DNSError &&
+                    nativeError.type === DNSErrorType.TIMEOUT &&
+                    (Date.now() >= deadline ||
+                      details.message.toLowerCase().includes("deadline")))
+                ) {
+                  throw this.createQueryBudgetError();
+                }
+                if (errorKind === "timeout") {
                   throw new Error(
                     `Native DNS timeout - network may be slow or DNS server unreachable: ${details.message}`,
                   );
-                } else if (details.message.includes("network")) {
+                } else if (errorKind === "network") {
                   throw new Error(
                     `Native DNS network error - check connectivity or try different network: ${details.message}`,
                   );
-                } else if (details.message.includes("permission")) {
+                } else if (errorKind === "permission") {
                   throw new Error(
                     `Native DNS permission denied - iOS/Android may restrict DNS access: ${details.message}`,
                   );
-                } else if (
-                  details.message.includes("resolution") ||
-                  details.message.includes("not found")
-                ) {
+                } else if (errorKind === "resolution") {
                   throw new Error(
                     `Native DNS resolution failed - DNS server may not support TXT queries: ${details.message}`,
                   );
@@ -1929,6 +1972,10 @@ export class DNSService {
 
     // Start logging the query
     const queryId = DNSLogService.startQuery(message);
+    DNSLogService.registerSensitiveValues(queryId, [
+      context.label,
+      context.queryName,
+    ]);
     DNSLogService.addLog(queryId, {
       id: `${queryId}-forced-query-name`,
       timestamp: new Date(),
@@ -2030,6 +2077,7 @@ export class DNSService {
             nativeDuration,
             `Forced test response received (${result.length} chars)`,
           );
+          this.assertLifecycleActive(lifecycleToken);
           await DNSLogService.endQuery(queryId, true, result, "native");
           this.assertLifecycleActive(lifecycleToken);
           this.vLog("Native transport test successful:", {
@@ -2123,6 +2171,7 @@ export class DNSService {
         testSuccessDuration,
         `Forced test response received`,
       );
+      this.assertLifecycleActive(lifecycleToken);
       await DNSLogService.endQuery(queryId, true, response, transport);
       this.assertLifecycleActive(lifecycleToken);
       this.vLog(`${transport.toUpperCase()} transport test successful:`, {

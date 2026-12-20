@@ -192,7 +192,6 @@ export function Chat() {
         variant="error"
         title={t("screen.chat.errorAlertTitle")}
         message={visibleError ? t(chatErrorMessageKey(visibleError.kind)) : ""}
-        duration={6000}
         onDismiss={handleDismissError}
         {...(retryablePrompt
           ? {

@@ -570,11 +570,12 @@ public final class DNSResolverJvmHarness {
                 require(name.size() == wireLength, "incorrect expanded-name fixture length");
                 for (boolean compressed : new boolean[] { false, true }) {
                     ByteArrayOutputStream packet = new ByteArrayOutputStream();
+                    packet.write(new byte[12]);
                     packet.write(name.toByteArray());
-                    int offset = compressed ? packet.size() : 0;
+                    int offset = compressed ? packet.size() : 12;
                     if (compressed) {
                         packet.write(0xC0);
-                        packet.write(0);
+                        packet.write(0x0C);
                     }
                     byte[] bytes = packet.toByteArray();
                     if (wireLength == 255) {
@@ -588,6 +589,20 @@ public final class DNSResolverJvmHarness {
                     }
                 }
             }
+            // Reject pointers into the 12-byte DNS header or forward in the packet.
+            byte[] headerPointer = new byte[14];
+            headerPointer[12] = (byte) 0xC0;
+            headerPointer[13] = 0x00;
+            expectDnsError(() -> readName.invoke(resolver, headerPointer, 12),
+                DNSResolver.DNSError.Type.QUERY_FAILED);
+            byte[] forwardPointer = new byte[18];
+            forwardPointer[12] = (byte) 0xC0;
+            forwardPointer[13] = 0x0E;
+            forwardPointer[14] = 1;
+            forwardPointer[15] = 'a';
+            forwardPointer[16] = 0;
+            expectDnsError(() -> readName.invoke(resolver, forwardPointer, 12),
+                DNSResolver.DNSError.Type.QUERY_FAILED);
         } finally {
             resolver.cleanup();
         }

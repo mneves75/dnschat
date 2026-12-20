@@ -44,10 +44,8 @@ import type {
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
-  useAnimatedReaction,
   withSpring,
 } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 import { useTypography } from "../ui/hooks/useTypography";
 import { useImessagePalette } from "../ui/theme/imessagePalette";
 import {
@@ -119,6 +117,8 @@ export function ChatInput({
   const [message, setMessage] = useState("");
   const textInputRef = useRef<TextInput>(null);
   const lastSendRef = useRef({ at: Number.NEGATIVE_INFINITY, text: "" });
+  const refocusTaskRef = useRef<{ cancel: () => void } | null>(null);
+  const lastReportedHeightRef = useRef<number | null>(null);
   const colorScheme = useResolvedColorScheme();
   const isDark = colorScheme === "dark";
   const typography = useTypography();
@@ -129,7 +129,8 @@ export function ChatInput({
   // Resolve touch target up front for layout calculations.
   const minimumTouchTarget = getMinimumTouchTarget();
   const reportHeight = (height: number) => {
-    if (onHeightChange) {
+    if (onHeightChange && lastReportedHeightRef.current !== height) {
+      lastReportedHeightRef.current = height;
       onHeightChange(height);
     }
   };
@@ -166,7 +167,12 @@ export function ChatInput({
 
   React.useEffect(() => {
     // Initialize parent padding immediately so content never jumps on first layout.
-    onHeightChange?.(Math.round(heightConstraints.min));
+    reportHeight(Math.round(heightConstraints.min));
+    return () => {
+      refocusTaskRef.current?.cancel();
+      refocusTaskRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-run when min height changes
   }, [heightConstraints.min, onHeightChange]);
 
   // Reanimated shared values for UI thread performance
@@ -246,25 +252,13 @@ export function ChatInput({
     if (message === "") {
       if (shouldReduceMotion) {
         inputHeight.set(heightConstraints.min);
-        return;
+      } else {
+        inputHeight.set(withSpring(heightConstraints.min, SpringConfig.stiff));
       }
-      inputHeight.set(withSpring(heightConstraints.min, SpringConfig.stiff));
+      reportHeight(Math.round(heightConstraints.min));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only reset when message clears or min height changes
   }, [message, inputHeight, heightConstraints.min, shouldReduceMotion]);
-
-  useAnimatedReaction(
-    () => inputHeight.get(),
-    (value, previousValue) => {
-      const rounded = Math.round(value);
-      const previousRounded =
-        previousValue == null ? undefined : Math.round(previousValue);
-
-      if (previousRounded === undefined || rounded !== previousRounded) {
-        scheduleOnRN(reportHeight, rounded);
-      }
-    },
-    [reportHeight],
-  );
 
   /**
    * Animated Button Style
@@ -307,9 +301,10 @@ export function ChatInput({
 
     if (shouldReduceMotion) {
       inputHeight.set(constrainedHeight);
-      return;
+    } else {
+      inputHeight.set(withSpring(constrainedHeight, SpringConfig.stiff));
     }
-    inputHeight.set(withSpring(constrainedHeight, SpringConfig.stiff));
+    reportHeight(Math.round(constrainedHeight));
   };
 
   /**
@@ -350,13 +345,16 @@ export function ChatInput({
 
     // Refocus the input after sending on iOS
     if (Platform.OS === "ios") {
-      InteractionManager.runAfterInteractions(() => {
+      refocusTaskRef.current?.cancel();
+      refocusTaskRef.current = InteractionManager.runAfterInteractions(() => {
+        refocusTaskRef.current = null;
         textInputRef.current?.focus();
       });
     }
 
     const accepted = await onSendMessage(text);
     if (!accepted) {
+      lastSendRef.current = { at: Number.NEGATIVE_INFINITY, text: "" };
       setMessage((current) => (current === "" ? text : current));
     }
   };

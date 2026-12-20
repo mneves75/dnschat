@@ -194,6 +194,7 @@ export function Toast({
   const opacity = useSharedValue(0);
   const [isMounted, setIsMounted] = useState(visible);
   const visibleRef = useRef(visible);
+  const hideSeqRef = useRef(0);
 
   // Mount as soon as the toast becomes visible. Deriving this during render
   // (instead of a setState-in-effect) keeps the component React Compiler-clean.
@@ -207,8 +208,8 @@ export function Toast({
     visibleRef.current = visible;
   }, [visible]);
 
-  const finishHide = () => {
-    if (!visibleRef.current) {
+  const finishHide = (seq: number) => {
+    if (hideSeqRef.current === seq && !visibleRef.current) {
       setIsMounted(false);
     }
   };
@@ -220,23 +221,24 @@ export function Toast({
   // (the visible->false path must not re-notify the owner).
   const hideToast = (notifyDismiss: boolean) => {
     visibleRef.current = false;
+    const seq = ++hideSeqRef.current;
     if (shouldReduceMotion) {
       translateY.set(hiddenTranslateY);
       opacity.set(0);
       if (notifyDismiss) {
         onDismiss();
       }
-      finishHide();
+      finishHide(seq);
       return;
     }
 
     translateY.set(
       withSpring(hiddenTranslateY, SpringConfig.stiff, (finished) => {
-        if (finished) {
+        if (finished && hideSeqRef.current === seq) {
           if (notifyDismiss) {
             scheduleOnRN(onDismiss);
           }
-          scheduleOnRN(finishHide);
+          scheduleOnRN(finishHide, seq);
         }
       }),
     );
@@ -290,6 +292,7 @@ export function Toast({
   useEffect(() => {
     if (visible) {
       visibleRef.current = true;
+      hideSeqRef.current += 1;
       // Trigger haptic feedback
       switch (variant) {
         case "success":
@@ -328,6 +331,8 @@ export function Toast({
     return undefined;
   }, [
     visible,
+    title,
+    message,
     variant,
     autoDismissDuration,
     hiddenTranslateY,

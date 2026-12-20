@@ -113,12 +113,29 @@ export function normalizePreferredLocale(
   return resolveLocale(trimmed);
 }
 
+const FONT_SIZE_VALUES: readonly AccessibilityConfig["fontSize"][] = [
+  "small",
+  "medium",
+  "large",
+  "extra-large",
+];
+
+function normalizeFontSize(value: unknown): AccessibilityConfig["fontSize"] {
+  if (typeof value !== "string") return "medium";
+  return (FONT_SIZE_VALUES as readonly string[]).includes(value)
+    ? (value as AccessibilityConfig["fontSize"])
+    : "medium";
+}
+
 // Older payloads may carry allowExperimentalTransports from a removed toggle. It
 // is dropped: a stored false pinned the install to native-only DNS with no way
 // back, and every send now uses the full native -> UDP -> TCP chain.
 export function migrateSettings(raw: unknown): PersistedSettings {
-  if (!raw || typeof raw !== "object") {
-    return { ...DEFAULT_SETTINGS };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return {
+      ...DEFAULT_SETTINGS,
+      accessibility: { ...DEFAULT_SETTINGS.accessibility },
+    };
   }
 
   const candidate = raw as Partial<PersistedSettings> &
@@ -129,12 +146,16 @@ export function migrateSettings(raw: unknown): PersistedSettings {
     };
 
   const accessibilitySource =
-    candidate.accessibility ?? DEFAULT_SETTINGS.accessibility;
+    candidate.accessibility &&
+    typeof candidate.accessibility === "object" &&
+    !Array.isArray(candidate.accessibility)
+      ? candidate.accessibility
+      : DEFAULT_SETTINGS.accessibility;
   const resolvedAccessibility: AccessibilityConfig = {
-    fontSize: accessibilitySource?.fontSize ?? "medium",
-    highContrast: Boolean(accessibilitySource?.highContrast),
-    reduceMotion: Boolean(accessibilitySource?.reduceMotion),
-    screenReader: Boolean(accessibilitySource?.screenReader),
+    fontSize: normalizeFontSize(accessibilitySource.fontSize),
+    highContrast: Boolean(accessibilitySource.highContrast),
+    reduceMotion: Boolean(accessibilitySource.reduceMotion),
+    screenReader: Boolean(accessibilitySource.screenReader),
   };
 
   const resolvedThemePreference = normalizeThemePreference(

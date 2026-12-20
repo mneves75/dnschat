@@ -135,14 +135,19 @@ describe("repo policy: dependency hygiene", () => {
     expect(fs.existsSync("modules/dns-native/package-lock.json")).toBe(false);
   });
 
-  it("keeps the uuid security floor loadable as CJS with the API xcode consumes", () => {
-    // A `>=` override can resolve to an ESM-only major (the nanoid trap);
-    // `xcode` require()s uuid from Expo's CLI, so the override must stay CJS.
-    const uuid = require("uuid") as { v4?: unknown };
+  it("keeps xcode loadable and uuid CJS-compatible if present in the install graph", () => {
+    // A `>=` override can resolve to an ESM-only major (the nanoid trap).
+    // xcode@4 dropped uuid, so only assert uuid's CJS API when installed.
     const xcode = require("xcode") as { project?: unknown };
-
-    expect(typeof uuid.v4).toBe("function");
     expect(typeof xcode.project).toBe("function");
+
+    let uuid: { v4?: unknown } | null = null;
+    try {
+      uuid = require("uuid") as { v4?: unknown };
+    } catch {
+      return;
+    }
+    expect(typeof uuid.v4).toBe("function");
   });
 
   it("does not import native Expo modules unless their JS and iOS native dependencies are present", () => {

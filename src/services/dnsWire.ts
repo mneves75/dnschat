@@ -194,7 +194,8 @@ function validateWireNames(data: NodeBuffer): void {
         if (++jumps > 10)
           throw new Error("DNS name exceeds 10 compression jumps");
         const target = word(offset - 1) & 0x3fff;
-        if (target >= offset - 1) throw new Error("Invalid DNS name pointer");
+        if (target < 12 || target >= offset - 1)
+          throw new Error("Invalid DNS name pointer");
         end ??= offset + 1;
         offset = target;
         continue;
@@ -253,6 +254,9 @@ export function encodeTxtDnsQuery(
   queryName: string,
   queryId: number,
 ): Uint8Array {
+  if (queryName.length === 0) {
+    throw new Error("DNS query name cannot be empty");
+  }
   const query = new Uint8Array(queryName.length + 18);
   query[0] = (queryId >> 8) & 0xff;
   query[1] = queryId & 0xff;
@@ -262,8 +266,14 @@ export function encodeTxtDnsQuery(
   let labelOffset = 12;
   for (let i = 0; i < queryName.length; i++) {
     const code = queryName.charCodeAt(i);
+    if (code > 127) {
+      throw new Error("DNS query name must be ASCII");
+    }
     if (code === 46) {
       const labelLength = offset - labelOffset - 1;
+      if (labelLength === 0) {
+        throw new Error("DNS query name contains an empty label");
+      }
       if (labelLength > 63) {
         throw new Error(`DNS label exceeds 63 bytes: ${labelLength}`);
       }
@@ -274,8 +284,15 @@ export function encodeTxtDnsQuery(
     }
   }
   const labelLength = offset - labelOffset - 1;
+  if (labelLength === 0) {
+    throw new Error("DNS query name contains an empty label");
+  }
   if (labelLength > 63) {
     throw new Error(`DNS label exceeds 63 bytes: ${labelLength}`);
+  }
+  const expandedQNameLength = offset - 12 + 1;
+  if (expandedQNameLength > 255) {
+    throw new Error(`DNS query name exceeds 255 bytes: ${expandedQNameLength}`);
   }
   query[labelOffset] = labelLength;
   query[offset + 1] = 0x00;

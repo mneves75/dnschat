@@ -22,6 +22,7 @@ import {
 } from "../utils/screenshotMode";
 import { MESSAGE_CONSTANTS } from "../constants/appConstants";
 import { devLog, devWarn } from "../utils/devLog";
+import { selectChatAfterLoad } from "../machines/chatSessionMachine";
 
 const ChatContext = createContext<ChatContextType | undefined>(undefined);
 interface ChatProviderProps {
@@ -35,6 +36,9 @@ export function ChatProvider({ children }: ChatProviderProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<ChatError | null>(null);
   const sendInFlightRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+  const deletedChatIdsRef = useRef<Set<string>>(new Set());
+  const clearGenerationRef = useRef(0);
 
   // PERFORMANCE: mirror settings into a ref so sendMessage/loadChats read them
   // at call time instead of closing over the settings object. Without this,
@@ -64,6 +68,7 @@ export function ChatProvider({ children }: ChatProviderProps) {
     preserveError?: ChatError | null;
     clearError?: boolean;
   }) => {
+    const requestGen = ++loadGenerationRef.current;
     setIsLoading(true);
 
     // SCREENSHOT MODE: Load mock conversations for deterministic UI captures
@@ -74,14 +79,16 @@ export function ChatProvider({ children }: ChatProviderProps) {
       const mockConversations = getMockConversations(
         settingsRef.current.preferredLocale,
       );
+      if (requestGen !== loadGenerationRef.current) {
+        return;
+      }
       setChats(mockConversations as Chat[]);
-      const preferredChat = options?.preserveChatId
-        ? (mockConversations.find(
-            (chat) => chat.id === options.preserveChatId,
-          ) ?? null)
-        : null;
-      setCurrentChat(
-        (preferredChat ?? mockConversations[0] ?? null) as Chat | null,
+      setCurrentChat((previous) =>
+        selectChatAfterLoad(
+          mockConversations as Chat[],
+          previous?.id ?? null,
+          options?.preserveChatId,
+        ),
       );
       setError(
         options?.clearError === false ? (options?.preserveError ?? null) : null,
@@ -95,6 +102,9 @@ export function ChatProvider({ children }: ChatProviderProps) {
       const loadedChats = await StorageService.loadChats({
         recoverOnCorruption: false,
       });
+      if (requestGen !== loadGenerationRef.current) {
+        return;
+      }
       setChats(loadedChats);
       // Best-effort: a log store that cannot be read keeps its records until a
       // later load reconciles them.
@@ -103,34 +113,44 @@ export function ChatProvider({ children }: ChatProviderProps) {
       ).catch((reconcileError: unknown) => {
         devWarn("[ChatContext] Failed to reconcile DNS logs", reconcileError);
       });
-      const preferredChat = options?.preserveChatId
-        ? (loadedChats.find((chat) => chat.id === options.preserveChatId) ??
-          null)
-        : null;
-      setCurrentChat((preferredChat ?? loadedChats[0] ?? null) as Chat | null);
+      setCurrentChat((previous) =>
+        selectChatAfterLoad(
+          loadedChats,
+          previous?.id ?? null,
+          options?.preserveChatId,
+        ),
+      );
       setError(
         options?.clearError === false ? (options?.preserveError ?? null) : null,
       );
     } catch (err) {
+      if (requestGen !== loadGenerationRef.current) {
+        return;
+      }
       if (err instanceof StorageCorruptionError) {
         // Best-effort recovery: a recovery failure must still reset state and
         // clear loading below (it must not escape and skip cleanup).
         let recoveryError: ChatError = { kind: "storageReset" };
         try {
           const recoveredChats = await StorageService.loadChats();
+          if (requestGen !== loadGenerationRef.current) {
+            return;
+          }
           setChats(recoveredChats);
-          const preferredChat = options?.preserveChatId
-            ? (recoveredChats.find(
-                (chat) => chat.id === options.preserveChatId,
-              ) ?? null)
-            : null;
-          setCurrentChat(
-            (preferredChat ?? recoveredChats[0] ?? null) as Chat | null,
+          setCurrentChat((previous) =>
+            selectChatAfterLoad(
+              recoveredChats,
+              previous?.id ?? null,
+              options?.preserveChatId,
+            ),
           );
           if (recoveredChats.length > 0) {
             recoveryError = { kind: "storageRecovered" };
           }
         } catch {
+          if (requestGen !== loadGenerationRef.current) {
+            return;
+          }
           setChats([]);
           setCurrentChat(null);
         }
@@ -145,7 +165,9 @@ export function ChatProvider({ children }: ChatProviderProps) {
       }
     }
     // Replaces `finally`; the early screenshot-mode path clears loading itself.
-    setIsLoading(false);
+    if (requestGen === loadGenerationRef.current) {
+      setIsLoading(false);
+    }
   };
 
   // Effect: load chats on mount. Only the screenshot-mode mock-conversation
@@ -163,6 +185,8 @@ export function ChatProvider({ children }: ChatProviderProps) {
   const createChat = async (title?: string): Promise<Chat> => {
     try {
       const newChat = await StorageService.createChat(title);
+      loadGenerationRef.current += 1;
+      deletedChatIdsRef.current.delete(newChat.id);
       setChats((prevChats) => [newChat, ...prevChats]);
       setCurrentChat(newChat);
       setError(null);
@@ -176,6 +200,8 @@ export function ChatProvider({ children }: ChatProviderProps) {
 
   const deleteChat = async (chatId: string): Promise<void> => {
     try {
+      deletedChatIdsRef.current.add(chatId);
+      loadGenerationRef.current += 1;
       await StorageService.deleteChat(chatId);
       // Deleting a chat also removes its DNS log records. Best-effort: the chat
       // is already gone, and a failed log write keeps the previous log state.
@@ -188,6 +214,7 @@ export function ChatProvider({ children }: ChatProviderProps) {
 
       setError(null);
     } catch (err) {
+      deletedChatIdsRef.current.delete(chatId);
       devWarn("[ChatContext] Failed to delete chat", err);
       setError({ kind: "storage" });
     }
@@ -195,6 +222,8 @@ export function ChatProvider({ children }: ChatProviderProps) {
 
   const clearAllChats = async (): Promise<void> => {
     try {
+      clearGenerationRef.current += 1;
+      loadGenerationRef.current += 1;
       await StorageService.clearAllChats();
       await DNSLogService.retainChats(new Set()).catch(
         (reconcileError: unknown) => {
@@ -233,6 +262,7 @@ export function ChatProvider({ children }: ChatProviderProps) {
     // If user switches chats during async operations, error handling should
     // still update the correct chat, not the newly selected one.
     const chatIdAtSend = currentChat.id;
+    const clearGenAtSend = clearGenerationRef.current;
     // Single derived title, used both for the optimistic UI update and as the
     // chatTitle DNS-log context (the previous chatTitleForLog duplicate was
     // the identical expression).
@@ -385,6 +415,18 @@ export function ChatProvider({ children }: ChatProviderProps) {
         messageCount: finalChat.messages.length,
       });
 
+      // If the user deleted this thread while the DNS query was in flight, do
+      // not recreate or error on the deleted chat.
+      if (
+        deletedChatIdsRef.current.has(chatIdAtSend) ||
+        clearGenerationRef.current !== clearGenAtSend
+      ) {
+        result = "rejected";
+        sendInFlightRef.current = false;
+        setIsLoading(false);
+        return result;
+      }
+
       // PERFORMANCE: paint the answer before persisting it. updateMessage
       // serializes the whole chat history, encrypts it with AES-GCM and writes
       // it to AsyncStorage; awaiting that first put the entire write on the
@@ -403,6 +445,16 @@ export function ChatProvider({ children }: ChatProviderProps) {
       });
       devLog("[ChatContext] Assistant message updated in storage");
     } catch (err) {
+      if (
+        deletedChatIdsRef.current.has(chatIdAtSend) ||
+        clearGenerationRef.current !== clearGenAtSend
+      ) {
+        result = "rejected";
+        sendInFlightRef.current = false;
+        setIsLoading(false);
+        return result;
+      }
+
       const errorMessage =
         err instanceof Error ? err.message : "Failed to send message";
 
@@ -430,16 +482,10 @@ export function ChatProvider({ children }: ChatProviderProps) {
             },
           );
 
-          // Reload chats to reflect error state while preserving the selected thread.
-          // DECISION (perf review): keep this full reload rather than patching
-          // local state. The failure may have happened at any of several
-          // persistence points (user write, placeholder write, response
-          // update), so storage is the only authoritative record of what was
-          // actually persisted — and this is a rare error path where the extra
-          // read is an acceptable price for guaranteed state/storage agreement.
+          // Reload chats to reflect error state without overriding a thread the
+          // user switched to while the request was in flight.
           devLog("[ChatContext] Reloading chats after error...");
           await loadChats({
-            preserveChatId: chatIdAtSend,
             preserveError: sendError,
             clearError: false,
           });
@@ -453,7 +499,6 @@ export function ChatProvider({ children }: ChatProviderProps) {
       } else {
         try {
           await loadChats({
-            preserveChatId: chatIdAtSend,
             preserveError: sendError,
             clearError: false,
           });

@@ -12,6 +12,12 @@ import {
 } from "./encryptionService";
 import { isScreenshotMode, getMockDNSLogs } from "../utils/screenshotMode";
 import { devLog, devWarn } from "../utils/devLog";
+import {
+  allowsChatThroughPendingFilters,
+  applyPendingRetainFilter,
+  clearPendingLogFilters,
+  createPendingLogFilters,
+} from "../machines/dnsLogStoreMachine";
 
 export interface DNSLogEntry {
   id: string;
@@ -41,6 +47,7 @@ export interface DNSQueryLog {
 const STORAGE_KEY = STORAGE_CONSTANTS.LOGS_KEY;
 const LOGS_BACKUP_KEY = STORAGE_CONSTANTS.LOGS_BACKUP_KEY;
 const MAX_LOGS = LOGGING_CONSTANTS.MAX_LOGS;
+const MAX_ACTIVE_QUERIES = 100;
 const LOG_RETENTION_DAYS = LOGGING_CONSTANTS.LOG_RETENTION_DAYS;
 const DNS_METHODS: readonly DNSLogEntry["method"][] = [
   "native",
@@ -98,8 +105,8 @@ export class DNSLogService {
    * writing them would replace the stored history.
    */
   private static storeLoaded = false;
-  /** Chats deleted before the store was read; applied when it is merged. */
-  private static pendingPurgedChatIds: Set<string> = new Set();
+  /** Chats deleted or retained before the store was read; applied on merge. */
+  private static pendingFilters = createPendingLogFilters();
   /**
    * Per-query map of raw, unredacted sensitive values (prompt text + chat title)
    * to their pre-compiled redaction regexes, used to scrub those exact strings
@@ -399,12 +406,12 @@ export class DNSLogService {
    */
   private static mergeWithStoredLogs(stored: DNSQueryLog[]): DNSQueryLog[] {
     const inMemoryIds = new Set(this.queryLogs.map((log) => log.id));
-    const purged = this.pendingPurgedChatIds;
     return [
       ...this.queryLogs,
       ...stored.filter(
         (log) =>
-          !inMemoryIds.has(log.id) && !(log.chatId && purged.has(log.chatId)),
+          !inMemoryIds.has(log.id) &&
+          allowsChatThroughPendingFilters(this.pendingFilters, log.chatId),
       ),
     ]
       .sort(
@@ -466,7 +473,7 @@ export class DNSLogService {
   private static generateUniqueId(prefix: string): string {
     const timestamp = Date.now();
     const counter = ++this.idCounter;
-    const random = Math.random().toString(36).substr(2, 5);
+    const random = Math.random().toString(36).slice(2, 7);
 
     // Platform-safe performance counter
     let performance = 0;
@@ -488,9 +495,9 @@ export class DNSLogService {
   private static async loadPersistentLogs(): Promise<boolean> {
     const screenshotMode = await this.readPersistentLogs();
     this.storeLoaded = true;
-    // Deletions recorded before this read were applied by the merge, or there
-    // was nothing stored for them to apply to.
-    this.pendingPurgedChatIds.clear();
+    // Deletions/retentions recorded before this read were applied by the merge,
+    // or there was nothing stored for them to apply to.
+    clearPendingLogFilters(this.pendingFilters);
     return screenshotMode;
   }
 
@@ -627,11 +634,19 @@ export class DNSLogService {
     query: string,
     context?: { chatId?: string; chatTitle?: string },
   ): string {
-    const queryId = `query-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    const queryId = `query-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
     const redacted = this.redactText(query);
     const rawChatTitle = context?.chatTitle?.trim() || undefined;
     const chatTitle = rawChatTitle ? this.redactText(rawChatTitle) : undefined;
     const chatId = context?.chatId || undefined;
+
+    if (this.activeQueryLogs.size >= MAX_ACTIVE_QUERIES) {
+      const oldestKey = this.activeQueryLogs.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.activeQueryLogs.delete(oldestKey);
+        this.sensitiveValuesByQueryId.delete(oldestKey);
+      }
+    }
 
     const queryLog: DNSQueryLog = {
       id: queryId,
@@ -890,7 +905,7 @@ export class DNSLogService {
 
     const changed = await this.enqueuePersistentMutation(() => {
       if (!this.storeLoaded) {
-        this.pendingPurgedChatIds.add(chatId);
+        this.pendingFilters.purgedChatIds.add(chatId);
       }
       const before = this.queryLogs.length;
       this.queryLogs = this.queryLogs.filter((log) => log.chatId !== chatId);
@@ -911,6 +926,9 @@ export class DNSLogService {
       log.chatId !== undefined && !chatIds.has(log.chatId);
     const droppedActive = this.dropActiveQueries(isOrphan);
     const changed = await this.enqueuePersistentMutation(() => {
+      if (!this.storeLoaded) {
+        applyPendingRetainFilter(this.pendingFilters, chatIds);
+      }
       const before = this.queryLogs.length;
       this.queryLogs = this.queryLogs.filter((log) => !isOrphan(log));
       return this.queryLogs.length !== before;
@@ -964,6 +982,7 @@ export class DNSLogService {
         this.queryLogs.length > 0 || this.activeQueryLogs.size > 0;
       this.queryLogs = [];
       this.storeLoaded = true;
+      clearPendingLogFilters(this.pendingFilters);
       this.activeQueryLogs.clear();
       this.sensitiveValuesByQueryId.clear();
       return changed;

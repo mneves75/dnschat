@@ -9,6 +9,7 @@ import {
   STORAGE_CONSTANTS,
 } from "../constants/appConstants";
 import { devWarn } from "../utils/devLog";
+import type { KeyLoadFlightState } from "../machines/encryptionKeyMachine";
 
 // SecureStore keys must be alphanumeric plus ., -, _ (no @ or /)
 const KEY_STORAGE_KEY = "dnschat.encryption_key";
@@ -61,7 +62,10 @@ export class EncryptionPayloadCorruptionError extends Error {
 }
 
 let cachedKey: Uint8Array | null = null;
-let keyLoadInFlight: Promise<Uint8Array> | null = null;
+const keyLoadFlights: KeyLoadFlightState = {
+  readInFlight: null,
+  writeInFlight: null,
+};
 let cachedDecoder: TextDecoder | null = null;
 let warnedWebKeyPersisted = false;
 
@@ -339,9 +343,11 @@ const readKeyProtectingIt = async (): Promise<string | null> => {
 
 const loadEncryptionKey = async (allowCreation = true): Promise<Uint8Array> => {
   if (cachedKey) return cachedKey;
-  if (keyLoadInFlight) return keyLoadInFlight;
+  const flightSlot = allowCreation ? "writeInFlight" : "readInFlight";
+  const existingFlight = keyLoadFlights[flightSlot];
+  if (existingFlight) return existingFlight;
 
-  keyLoadInFlight = (async () => {
+  const flight = (async () => {
     const stored = await (async () => {
       try {
         return await readKeyProtectingIt();
@@ -383,10 +389,13 @@ const loadEncryptionKey = async (allowCreation = true): Promise<Uint8Array> => {
     }
   })();
 
+  keyLoadFlights[flightSlot] = flight;
   try {
-    return await keyLoadInFlight;
+    return await flight;
   } finally {
-    keyLoadInFlight = null;
+    if (keyLoadFlights[flightSlot] === flight) {
+      keyLoadFlights[flightSlot] = null;
+    }
   }
 };
 

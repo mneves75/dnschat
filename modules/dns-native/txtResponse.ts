@@ -58,35 +58,6 @@ export function parseMultiPartTXTResponse(txtRecords: string[]): string {
       "No TXT records to parse",
     );
   }
-  if (txtRecords.length === 1) {
-    const rawValue = String(txtRecords[0] ?? "");
-    const first = rawValue.charCodeAt(0);
-    const sanitizedResponse = sanitizeLLMResponseText(rawValue);
-    if ((first < 48 || first > 57) && first > 32) {
-      if (!sanitizedResponse.trim()) {
-        throw new DNSError(
-          DNSErrorType.INVALID_RESPONSE,
-          "Received empty response",
-        );
-      }
-      return sanitizedResponse;
-    }
-    if (!rawValue.trim()) {
-      throw new DNSError(
-        DNSErrorType.INVALID_RESPONSE,
-        "Received empty response",
-      );
-    }
-    if (!/^\s*\d+\/\d+:/.test(rawValue)) {
-      if (!sanitizedResponse.trim()) {
-        throw new DNSError(
-          DNSErrorType.INVALID_RESPONSE,
-          "Received empty response",
-        );
-      }
-      return sanitizedResponse;
-    }
-  }
 
   type Part = { partNumber: number; totalParts: number; content: string };
   const parts: Part[] = [];
@@ -95,14 +66,7 @@ export function parseMultiPartTXTResponse(txtRecords: string[]): string {
 
   for (const record of txtRecords) {
     const rawValue = String(record ?? "");
-    const first = rawValue.charCodeAt(0);
-    if ((first < 48 || first > 57) && first > 32) {
-      plainResponse += rawValue;
-      hasPlainResponse = true;
-      continue;
-    }
-    const trimmedValue = rawValue.trim();
-    if (!trimmedValue) {
+    if (!rawValue.trim()) {
       continue;
     }
 
@@ -152,6 +116,13 @@ export function parseMultiPartTXTResponse(txtRecords: string[]): string {
   }
   const expectedTotal = firstPart.totalParts;
 
+  if (expectedTotal <= 0) {
+    throw new DNSError(
+      DNSErrorType.INVALID_RESPONSE,
+      `Incomplete multi-part response: invalid total parts ${expectedTotal}`,
+    );
+  }
+
   // SECURITY: Explicit cap on declared part counts. Without this, a record like
   // "1/999999999999999:" previously relied on an incidental RangeError from a
   // huge array allocation instead of a deliberate validation failure.
@@ -173,6 +144,13 @@ export function parseMultiPartTXTResponse(txtRecords: string[]): string {
       );
     }
 
+    if (part.partNumber < 1 || part.partNumber > expectedTotal) {
+      throw new DNSError(
+        DNSErrorType.INVALID_RESPONSE,
+        `Invalid multi-part index ${part.partNumber} for total ${expectedTotal}`,
+      );
+    }
+
     const index = part.partNumber - 1;
     const existing = byPart[index];
     if (existing !== undefined) {
@@ -189,7 +167,7 @@ export function parseMultiPartTXTResponse(txtRecords: string[]): string {
     receivedParts++;
   }
 
-  if (expectedTotal <= 0 || receivedParts !== expectedTotal) {
+  if (receivedParts !== expectedTotal) {
     throw new DNSError(
       DNSErrorType.INVALID_RESPONSE,
       `Incomplete multi-part response: got ${receivedParts} parts, expected ${expectedTotal}`,

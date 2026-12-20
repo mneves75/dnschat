@@ -122,6 +122,7 @@ export function OnboardingProvider({
   const persistQueueRef = useRef<Promise<void>>(
     INITIAL_ONBOARDING_PERSIST_QUEUE,
   );
+  const hasMutatedRef = useRef(false);
 
   const applySnapshot = (snapshot: PersistedOnboardingState) => {
     onboardingStateRef.current = snapshot;
@@ -147,31 +148,41 @@ export function OnboardingProvider({
       return;
     }
 
-    try {
-      const onboardingData = await AsyncStorage.getItem(ONBOARDING_STORAGE_KEY);
-      if (onboardingData) {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(onboardingData);
-        } catch (error) {
-          devWarn(
-            "[OnboardingContext] Failed to parse persisted onboarding state",
-            error,
-          );
-        }
-        if (isPersistedOnboardingState(parsed)) {
-          applySnapshot(parsed);
-        } else {
-          await AsyncStorage.removeItem(ONBOARDING_STORAGE_KEY);
-          applySnapshot(INITIAL_ONBOARDING_STATE);
-          devWarn(
-            "[OnboardingContext] Reset invalid persisted onboarding state",
-          );
-        }
+    const run = persistQueueRef.current.then(async () => {
+      if (hasMutatedRef.current) {
+        return;
       }
-    } catch (error) {
-      devWarn("[OnboardingContext] Error loading onboarding state", error);
-    }
+      try {
+        const onboardingData = await AsyncStorage.getItem(
+          ONBOARDING_STORAGE_KEY,
+        );
+        if (onboardingData) {
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(onboardingData);
+          } catch (error) {
+            devWarn(
+              "[OnboardingContext] Failed to parse persisted onboarding state",
+              error,
+            );
+          }
+          if (isPersistedOnboardingState(parsed)) {
+            applySnapshot(parsed);
+          } else {
+            await AsyncStorage.removeItem(ONBOARDING_STORAGE_KEY);
+            applySnapshot(INITIAL_ONBOARDING_STATE);
+            devWarn(
+              "[OnboardingContext] Reset invalid persisted onboarding state",
+            );
+          }
+        }
+      } catch (error) {
+        devWarn("[OnboardingContext] Error loading onboarding state", error);
+      }
+    });
+
+    persistQueueRef.current = run.catch(() => {});
+    await run;
     // Runs after success or a handled error; the early screenshot-mode path
     // clears loading itself. Avoiding `finally` keeps this React Compiler-clean.
     setLoading(false);
@@ -184,10 +195,17 @@ export function OnboardingProvider({
   }, []);
 
   const persistSnapshot = async (
-    snapshot: PersistedOnboardingState,
+    resolveSnapshot: (
+      current: PersistedOnboardingState,
+    ) => PersistedOnboardingState | null,
     options?: { remove?: boolean },
   ) => {
+    hasMutatedRef.current = true;
     const run = persistQueueRef.current.then(async () => {
+      const snapshot = resolveSnapshot(onboardingStateRef.current);
+      if (!snapshot) {
+        return;
+      }
       if (options?.remove) {
         await AsyncStorage.removeItem(ONBOARDING_STORAGE_KEY);
       } else {
@@ -210,39 +228,43 @@ export function OnboardingProvider({
   };
 
   const completeOnboarding = async () => {
-    await persistSnapshot({
+    await persistSnapshot(() => ({
       completed: true,
       stepIndex: ONBOARDING_STEPS.length - 1,
       completedSteps: ONBOARDING_STEPS.map((step) => step.id),
-    });
+    }));
   };
 
   const nextStep = async () => {
-    const current = onboardingStateRef.current;
-    if (current.stepIndex < ONBOARDING_STEPS.length - 1) {
+    await persistSnapshot((current) => {
+      if (current.stepIndex >= ONBOARDING_STEPS.length - 1) {
+        return null;
+      }
       const newStep = current.stepIndex + 1;
-      await persistSnapshot({
+      return {
         completed: false,
         stepIndex: newStep,
         completedSteps: ONBOARDING_STEPS.slice(0, newStep).map(
           (step) => step.id,
         ),
-      });
-    }
+      };
+    });
   };
 
   const previousStep = async () => {
-    const current = onboardingStateRef.current;
-    if (current.stepIndex > 0) {
+    await persistSnapshot((current) => {
+      if (current.stepIndex <= 0) {
+        return null;
+      }
       const newStep = current.stepIndex - 1;
-      await persistSnapshot({
+      return {
         completed: false,
         stepIndex: newStep,
         completedSteps: ONBOARDING_STEPS.slice(0, newStep).map(
           (step) => step.id,
         ),
-      });
-    }
+      };
+    });
   };
 
   const skipOnboarding = async () => {
@@ -251,11 +273,11 @@ export function OnboardingProvider({
 
   const resetOnboarding = async () => {
     await persistSnapshot(
-      {
+      () => ({
         completed: false,
         stepIndex: 0,
         completedSteps: [],
-      },
+      }),
       { remove: true },
     );
   };

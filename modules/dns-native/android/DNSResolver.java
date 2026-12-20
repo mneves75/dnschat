@@ -118,6 +118,9 @@ public class DNSResolver {
         new LinkedBlockingQueue<>(QUEUE_CAPACITY),     // Bounded queue
         new ThreadPoolExecutor.AbortPolicy()           // Never run blocking DNS work on caller thread
     );
+    {
+        executor.allowCoreThreadTimeOut(true);
+    }
     private final ScheduledThreadPoolExecutor deadlineExecutor = new ScheduledThreadPoolExecutor(
         1,
         runnable -> {
@@ -969,25 +972,35 @@ public class DNSResolver {
 
                     // DatagramSocket.receive silently discards bytes past the buffer;
                     // size it for the largest DNS message so oversized replies are
-                    // parsed rather than mistaken for malformed ones.
+                    // parsed rather than mistaken for malformed ones. Keep waiting
+                    // until deadline if a datagram fails validation (anti-spoofing).
                     byte[] buffer = new byte[MAX_DNS_MESSAGE_BYTES];
                     DatagramPacket responsePacket = new DatagramPacket(buffer, buffer.length);
-                    socket.receive(responsePacket);
-                    requireQueryCanContinue(operation, deadlineNanos);
+                    List<String> txtRecords;
+                    while (true) {
+                        socket.setSoTimeout(remainingTimeoutMillis(deadlineNanos));
+                        socket.receive(responsePacket);
+                        requireQueryCanContinue(operation, deadlineNanos);
 
-                    if (!serverAddress.equals(responsePacket.getAddress()) || responsePacket.getPort() != port) {
-                        throw new DNSError(
-                            DNSError.Type.QUERY_FAILED,
-                            "DNS response from unexpected source: " +
-                                responsePacket.getAddress().getHostAddress() + ":" + responsePacket.getPort()
-                        );
+                        if (!serverAddress.equals(responsePacket.getAddress()) || responsePacket.getPort() != port) {
+                            continue;
+                        }
+
+                        int length = responsePacket.getLength();
+                        if (length < 2) {
+                            continue;
+                        }
+                        int responseTxId = ((buffer[0] & 0xFF) << 8) | (buffer[1] & 0xFF);
+                        if (responseTxId != query.transactionId) {
+                            // Drop stray/spoofed datagram with non-matching TXID and keep listening.
+                            continue;
+                        }
+                        byte[] response = new byte[length];
+                        System.arraycopy(buffer, 0, response, 0, length);
+
+                        txtRecords = parseDnsTxtResponse(response, query.transactionId, query.queryName);
+                        break;
                     }
-
-                    int length = responsePacket.getLength();
-                    byte[] response = new byte[length];
-                    System.arraycopy(buffer, 0, response, 0, length);
-
-                    List<String> txtRecords = parseDnsTxtResponse(response, query.transactionId, query.queryName);
                     if (txtRecords.isEmpty()) {
                         throw new DNSError(DNSError.Type.NO_RECORDS_FOUND, "No TXT records found in UDP response");
                     }
@@ -1286,8 +1299,17 @@ public class DNSResolver {
      * ICU-backed decoder may hold a partial sequence in its own state instead of
      * leaving it in the input buffer. Each complete prefix is decoded in one call.
      */
+    private static final ThreadLocal<java.nio.charset.CharsetDecoder> UTF8_STRICT_DECODER =
+        ThreadLocal.withInitial(() ->
+            StandardCharsets.UTF_8
+                .newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+        );
+
     private static void appendDecodedTxtStrings(List<byte[]> strings, List<String> results) throws DNSError {
         byte[] carry = new byte[0];
+        java.nio.charset.CharsetDecoder decoder = UTF8_STRICT_DECODER.get();
         for (int i = 0; i < strings.size(); i++) {
             byte[] string = strings.get(i);
             byte[] pending = new byte[carry.length + string.length];
@@ -1297,12 +1319,8 @@ public class DNSResolver {
             int completeLength = pending.length - carryLength;
             String decoded;
             try {
-                decoded = StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(pending, 0, completeLength))
-                    .toString();
+                decoder.reset();
+                decoded = decoder.decode(ByteBuffer.wrap(pending, 0, completeLength)).toString();
             } catch (CharacterCodingException e) {
                 throw invalidTxtUtf8();
             }
@@ -1386,7 +1404,7 @@ public class DNSResolver {
                 }
                 int pointer =
                     ((len & DNS_POINTER_OFFSET_MASK) << 8) | (data[currentOffset + 1] & 0xFF);
-                if (pointer >= data.length) {
+                if (pointer < 12 || pointer >= currentOffset) {
                     throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS response name pointer out of range");
                 }
                 if (!jumped) {

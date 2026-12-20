@@ -37,28 +37,47 @@ overrides:
   # GHSA-c83g-rgw3-j3cx / GHSA-73wf-gq98-2v4g. Caret floor: every consumer wants 4.x.
   browserslist: '^4.28.7'
   # GHSA-vcc3-ghjq-m6fr: query-string's pinned patch consumes the fixed ESM default export.
-  'query-string>decode-uri-component': '^0.5.0'
+  'query-string>decode-uri-component': '^0.5.1'
   brace-expansion: '^5.0.12'
-  fast-uri: '^3.1.8'
-  handlebars: '>=4.7.9'
+  compression: '^1.8.2'
+  cross-spawn: '^7.1.1'
+  fast-uri: '^3.1.9'
+  'glob@^13': '^14.0.6'
+  'glob@^14': '^14.0.6'
+  handlebars: '^4.7.10'
   js-yaml: '^5.4.1'
-  markdown-it: '^14.3.1'
+  markdown-it: '^14.3.3'
+  'minimatch@^10': '^11.0.8'
   # GHSA-2v37-7h3g-55p8. Caret-pinned, not '>=': every consumer here
   # (expo-router, postcss) wants nanoid ^3, and '>=' would resolve to 6.x.
   nanoid: '^3.3.18'
-  node-forge: '>=1.4.0'
+  node-forge: '^1.4.4'
   postcss: '>=8.5.18'
-  shell-quote: '>=1.8.5'
+  postcss-selector-parser: '^7.1.6'
+  'semver@^6': '^6.3.2'
+  'semver@^7': '^7.8.6'
+  shell-quote: '^1.11.0'
+  source-map-js: '^1.2.2'
+  terser: '^5.51.3'
+  tinypool: '^2.1.2'
   uuid: '>=11.1.1'
-  ws: '>=8.21.0'
+  ws: '^8.23.0'
   yaml: '>=2.8.3'
+  'zod@^4': '^4.6.6'
 
 patchedDependencies:
   expo-haptics@57.0.3: patches/expo-haptics@57.0.3.patch
   query-string@7.1.3: patches/query-string@7.1.3.patch
 
-minimumReleaseAgeExclude:
-  - expo-constants@57.0.20
-  - expo-modules-core@57.0.20
-  - expo@57.0.26
-  - '@expo/ui@57.0.21'
+# Moderate transitive advisories with no compatible non-breaking fix (recheck: 2027-02-01).
+# - GHSA-c6wh-w8c3-cv3g: glob@7.2.3 under dev-only jest@29 -> babel-plugin-istanbul/reporters;
+#   patched only in glob@>=14.0.6 (7-major API break). Not bundled into app runtime.
+# - GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff: css-what@6.2.2 under
+#   react-native-svg@15 -> css-select@5; patched only in ESM-only css-what@>=8.1.0.
+#   App only passes static JSX SVG icons (no untrusted CSS selector parsing).
+auditConfig:
+  ignoreGhsas:
+    - GHSA-c6wh-w8c3-cv3g
+    - GHSA-4x64-245j-54h4
+    - GHSA-2xp8-p559-r942
+    - GHSA-9j36-46c5-8qff

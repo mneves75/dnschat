@@ -633,7 +633,6 @@ export function GlassChatList() {
         variant="error"
         title={t("screen.chat.errorAlertTitle")}
         message={visibleError ? t(chatErrorMessageKey(visibleError.kind)) : ""}
-        duration={6000}
         onDismiss={handleDismissError}
         testID="chat-list-error-toast"
       />

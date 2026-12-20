@@ -36,12 +36,31 @@ func check(_ condition: Bool, _ label: String) {
     print("\\(condition ? "PASS" : "FAIL") \\(label)")
     if !condition { failures += 1 }
 }
+let header = Array<UInt8>(repeating: 0, count: 12)
 let ordinary = wire(["K", "LLM", "PIETER", "COM"])
-let plain = try parser.readName(bytes: ordinary, offset: 0)
-check(plain.0 == expected && plain.1 == ordinary.count, "ASCII case")
-let compressed = ordinary + [0xC0, 0]
-let pointed = try parser.readName(bytes: compressed, offset: ordinary.count)
+let plain = try parser.readName(bytes: header + ordinary, offset: 12)
+check(plain.0 == expected && plain.1 == 12 + ordinary.count, "ASCII case")
+let compressed = header + ordinary + [0xC0, 12]
+let pointed = try parser.readName(bytes: compressed, offset: 12 + ordinary.count)
 check(pointed.0 == expected && pointed.1 == compressed.count, "compression")
+let headerPointerRejected: Bool = {
+    do {
+        _ = try parser.readName(bytes: header + ordinary + [0xC0, 0], offset: 12 + ordinary.count)
+        return false
+    } catch {
+        return true
+    }
+}()
+check(headerPointerRejected, "header pointer rejected")
+let forwardPointerRejected: Bool = {
+    do {
+        _ = try parser.readName(bytes: header + [0xC0, 14] + ordinary, offset: 12)
+        return false
+    } catch {
+        return true
+    }
+}()
+check(forwardPointerRejected, "forward pointer rejected")
 let dotted = try parser.readName(bytes: wire([expected]), offset: 0)
 check(dotted.0 != expected, "literal dot label")
 let unicode = try parser.readName(bytes: wire(["K", "llm", "pieter", "com"]), offset: 0)
@@ -82,6 +101,8 @@ exit(failures == 0 ? 0 : 1)
         stdout: [
           "PASS ASCII case",
           "PASS compression",
+          "PASS header pointer rejected",
+          "PASS forward pointer rejected",
           "PASS literal dot label",
           "PASS Unicode casefold",
           "PASS escape identity",

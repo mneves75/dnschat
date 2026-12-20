@@ -219,7 +219,9 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onCloseRef.current();
+        if (!disableBackdropDismiss) {
+          onCloseRef.current();
+        }
         return;
       }
 
@@ -258,7 +260,7 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
       restoreFocusRef.current?.focus?.();
       restoreFocusRef.current = null;
     };
-  }, [visible]);
+  }, [disableBackdropDismiss, visible]);
 
   if (!isPresented) {
     return null;
@@ -266,11 +268,11 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
 
   return (
     <Modal
-      visible={visible}
+      visible={isPresented}
       transparent
       animationType="none"
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={disableBackdropDismiss ? () => {} : onClose}
       accessibilityViewIsModal
     >
       <TouchableWithoutFeedback onPress={handleBackdropPress}>

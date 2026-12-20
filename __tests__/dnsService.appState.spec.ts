@@ -1,4 +1,3 @@
-import * as WaitUtils from "../src/utils/wait";
 /**
  * DNSService AppState Listener Tests
  *
@@ -278,20 +277,21 @@ describe("DNSService AppState Listener Singleton", () => {
 
   it("does not retry after background during backoff", async () => {
     let enterBackoff!: () => void;
-    let releaseBackoff!: () => void;
     const backoffEntered = new Promise<void>((resolve) => {
       enterBackoff = resolve;
     });
     const dnsServiceInternals = DNSService as unknown as {
       tryMethod(...args: unknown[]): Promise<unknown>;
+      waitForBackoff(delayMs: number, token: number): Promise<void>;
     };
-    const sleepSpy = jest.spyOn(WaitUtils, "wait").mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          releaseBackoff = resolve;
-          enterBackoff();
-        }),
-    );
+    const originalWaitForBackoff =
+      dnsServiceInternals.waitForBackoff.bind(DNSService);
+    const sleepSpy = jest
+      .spyOn(dnsServiceInternals, "waitForBackoff")
+      .mockImplementation((delayMs: number, token: number) => {
+        enterBackoff();
+        return originalWaitForBackoff(delayMs, token);
+      });
     const tryMethodSpy = jest
       .spyOn(dnsServiceInternals, "tryMethod")
       .mockRejectedValue(new Error("transport unavailable"));
@@ -310,7 +310,6 @@ describe("DNSService AppState Listener Singleton", () => {
 
     getAppStateHandler()("background");
     getAppStateHandler()("active");
-    releaseBackoff();
 
     await expect(outcome).resolves.toMatchObject({
       status: "rejected",

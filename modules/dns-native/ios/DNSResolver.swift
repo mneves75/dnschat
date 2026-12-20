@@ -10,6 +10,8 @@ final class DNSResolver: NSObject {
     // Only the standard DNS port is accepted: JS never sends another port and a
     // hijacked bundle must not be able to aim the allowlisted hosts elsewhere.
     private static let allowedDnsPort: UInt16 = 53
+    private static let udpConnectionQueue = DispatchQueue(label: "com.dnschat.dns.connection", qos: .userInitiated)
+    private static let tcpConnectionQueue = DispatchQueue(label: "com.dnschat.dns.tcp.connection", qos: .userInitiated)
     private static let udpAttemptTimeout: TimeInterval = 3.0
     private static let tcpAttemptTimeout: TimeInterval = 6.0
     // A UDP timeout is non-terminal (udpThenTCP falls through to TCP), so the sub-10s
@@ -452,10 +454,7 @@ final class DNSResolver: NSObject {
         let params = NWParameters.udp
         let connection = NWConnection(host: host, port: dnsPort, using: params)
 
-        // Use a dedicated serial queue for NWConnection callbacks.
-        // This provides better predictability than global queues and aligns
-        // with Swift 6.2+ concurrency best practices.
-        let connectionQueue = DispatchQueue(label: "com.dnschat.dns.connection", qos: .userInitiated)
+        let connectionQueue = Self.udpConnectionQueue
         let connectionReadyGate = ContinuationResumeGate<Void>()
 
         // CRITICAL: Ensure connection cleanup on cancellation/timeout.
@@ -497,7 +496,7 @@ final class DNSResolver: NSObject {
         let host = NWEndpoint.Host(server)
         let dnsPort = NWEndpoint.Port(integerLiteral: port)
         let connection = NWConnection(host: host, port: dnsPort, using: .tcp)
-        let connectionQueue = DispatchQueue(label: "com.dnschat.dns.tcp.connection", qos: .userInitiated)
+        let connectionQueue = Self.tcpConnectionQueue
         let connectionReadyGate = ContinuationResumeGate<Void>()
 
         return try await withTaskCancellationHandler {
@@ -804,7 +803,7 @@ final class DNSResolver: NSObject {
                         if isComplete {
                             cont.resume(throwing: DNSError.queryFailed("DNS TCP connection closed before complete response"))
                         } else {
-                            cont.resume(throwing: DNSError.noRecordsFound)
+                            cont.resume(throwing: DNSError.queryFailed("DNS TCP connection returned empty chunk"))
                         }
                         return
                     }
@@ -953,7 +952,7 @@ final class DNSResolver: NSObject {
             }
             let end = offset + rdLength
 
-            if type == 16 { // TXT
+            if type == 16 && answerClass == 1 && answerName == expectedQueryName { // TXT
                 guard rdLength > 0 else {
                     throw DNSError.queryFailed("DNS TXT RDATA is empty")
                 }
@@ -973,9 +972,7 @@ final class DNSResolver: NSObject {
                     throw DNSError.queryFailed("DNS TXT character-string is not valid UTF-8")
                 }
 
-                if answerClass == 1 && answerName == expectedQueryName {
-                    results.append(contentsOf: recordResults)
-                }
+                results.append(contentsOf: recordResults)
             }
             offset = end
         }
@@ -1007,7 +1004,7 @@ final class DNSResolver: NSObject {
                     throw DNSError.queryFailed("DNS response name pointer truncated")
                 }
                 let pointer = ((len & 0x3F) << 8) | Int(bytes[currentOffset + 1])
-                guard pointer < bytes.count else {
+                guard pointer >= 12 && pointer < currentOffset else {
                     throw DNSError.queryFailed("DNS response name pointer out of range")
                 }
                 if !jumped {
@@ -1037,14 +1034,20 @@ final class DNSResolver: NSObject {
             let labelBytes = bytes[currentOffset..<(currentOffset + len)]
             // Preserve label boundaries and arbitrary octets in DNS presentation
             // form. Only ASCII A-Z is case-insensitive on the wire.
-            let label = labelBytes.map { byte -> String in
+            var encodedLabel: [UInt8] = []
+            encodedLabel.reserveCapacity(labelBytes.count)
+            for byte in labelBytes {
                 let folded = (65...90).contains(byte) ? byte + 32 : byte
                 if folded == 46 || folded == 92 || folded < 0x21 || folded > 0x7E {
-                    return String(format: "\\%03d", Int(folded))
+                    encodedLabel.append(92) // '\'
+                    encodedLabel.append(48 + folded / 100)
+                    encodedLabel.append(48 + (folded / 10) % 10)
+                    encodedLabel.append(48 + folded % 10)
+                } else {
+                    encodedLabel.append(folded)
                 }
-                return String(UnicodeScalar(folded))
-            }.joined()
-            labels.append(label)
+            }
+            labels.append(String(decoding: encodedLabel, as: UTF8.self))
             currentOffset += len
             if !jumped {
                 nextOffset = currentOffset

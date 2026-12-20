@@ -10,6 +10,7 @@ import {
   isEncryptedPayload,
 } from "./encryptionService";
 import { STORAGE_CONSTANTS } from "../constants/appConstants";
+import { shouldCommitQuarantineBackup } from "../machines/storageQueueMachine";
 
 const CHATS_KEY = STORAGE_CONSTANTS.CHATS_KEY;
 const CHAT_BACKUP_KEY = STORAGE_CONSTANTS.CHAT_BACKUP_KEY;
@@ -419,25 +420,37 @@ export class StorageService {
       if (quarantinedErrors.length > 0) {
         // Storage is about to diverge from any previously cached snapshot.
         this.invalidateChatCache();
-        try {
-          const firstError = quarantinedErrors[0];
-          if (firstError) {
+        const firstError = quarantinedErrors[0];
+        const snapshotPayload = serializedChats;
+        if (firstError && snapshotPayload !== null) {
+          const persistBackup = async () => {
+            const latest = await AsyncStorage.getItem(CHATS_KEY);
+            if (!shouldCommitQuarantineBackup(snapshotPayload, latest)) {
+              return;
+            }
             const backupPayload = await this.createCorruptionBackupPayload(
               firstError,
-              serializedChats,
+              snapshotPayload,
             );
             await AsyncStorage.setItem(CHAT_BACKUP_KEY, backupPayload);
             devWarn("[StorageService] Pre-quarantine storage backed up", {
               key: CHAT_BACKUP_KEY,
               quarantinedCount: quarantinedErrors.length,
             });
+          };
+          try {
+            if (options?.alreadyInsideOperationQueue) {
+              await persistBackup();
+            } else {
+              await this.queueOperation(persistBackup);
+            }
+          } catch (backupError) {
+            devWarn(
+              "[StorageService] Failed to backup pre-quarantine storage",
+              backupError,
+            );
+            throw backupError;
           }
-        } catch (backupError) {
-          devWarn(
-            "[StorageService] Failed to backup pre-quarantine storage",
-            backupError,
-          );
-          throw backupError;
         }
       }
 

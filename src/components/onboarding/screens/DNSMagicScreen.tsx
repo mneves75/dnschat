@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { View, Text, StyleSheet, ScrollView } from "react-native";
 import { OnboardingNavigation } from "../OnboardingNavigation";
 import { PressableRipple } from "../../PressableRipple";
@@ -62,10 +62,20 @@ export function DNSMagicScreen() {
     }));
 
   const [isRunning, setIsRunning] = useState(false);
+  const isRunningRef = useRef(false);
+  const isMountedRef = useRef(true);
   const [dnsSteps, setDnsSteps] = useState<DNSStep[]>(createInitialDnsSteps);
   const [response, setResponse] = useState<string>("");
 
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const runDNSDemo = async () => {
+    if (isRunningRef.current) return;
+    isRunningRef.current = true;
     setIsRunning(true);
     setResponse("");
     setDnsSteps(createInitialDnsSteps());
@@ -78,6 +88,7 @@ export function DNSMagicScreen() {
       message: string,
       timing?: number,
     ) => {
+      if (!isMountedRef.current) return;
       setDnsSteps((prev) =>
         prev.map((step) =>
           step.id === id
@@ -94,6 +105,7 @@ export function DNSMagicScreen() {
 
     let succeeded = false;
     for (const step of DNS_DEMO_STEPS) {
+      if (!isMountedRef.current) break;
       updateStep(step.id, "active", t(step.activeKey));
       const queryStartedAt = Date.now();
 
@@ -108,7 +120,9 @@ export function DNSMagicScreen() {
           t(step.successKey),
           Date.now() - queryStartedAt,
         );
-        setResponse(result || t("screen.onboarding.dnsMagic.demoResponse"));
+        if (isMountedRef.current) {
+          setResponse(result || t("screen.onboarding.dnsMagic.demoResponse"));
+        }
         succeeded = true;
         break;
       } catch (error) {
@@ -121,10 +135,13 @@ export function DNSMagicScreen() {
       }
     }
 
-    if (!succeeded) {
+    if (!succeeded && isMountedRef.current) {
       setResponse(t("screen.onboarding.dnsMagic.demoFailure"));
     }
-    setIsRunning(false);
+    isRunningRef.current = false;
+    if (isMountedRef.current) {
+      setIsRunning(false);
+    }
   };
 
   return (

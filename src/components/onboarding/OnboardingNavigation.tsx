@@ -34,6 +34,13 @@ export function OnboardingNavigation({
   } = useOnboarding();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const isSubmittingRef = React.useRef(false);
+  const isMountedRef = React.useRef(true);
+
+  React.useEffect(() => {
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const isLastStep = currentStep === steps.length - 1;
   const isFirstStep = currentStep === 0;
@@ -55,7 +62,9 @@ export function OnboardingNavigation({
       appAlert(t("common.errorTitle"), message);
     }
     isSubmittingRef.current = false;
-    setIsSubmitting(false);
+    if (isMountedRef.current) {
+      setIsSubmitting(false);
+    }
   };
 
   const handleNext = () => {
@@ -79,7 +88,7 @@ export function OnboardingNavigation({
       "hardwareBackPress",
       () => {
         if (isSubmitting) return true;
-        if (!isFirstStep) {
+        if (showBack && !isFirstStep) {
           void runAction(previousStep);
           return true;
         }
@@ -87,7 +96,7 @@ export function OnboardingNavigation({
       },
     );
     return () => subscription.remove();
-  }, [isSubmitting, isFirstStep, previousStep]);
+  }, [isSubmitting, isFirstStep, previousStep, showBack]);
   /* oxlint-enable react-hooks/exhaustive-deps */
 
   const handleSkip = () => {

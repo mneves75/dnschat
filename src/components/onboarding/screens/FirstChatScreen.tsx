@@ -35,6 +35,7 @@ export function FirstChatScreen() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const isMountedRef = useRef(true);
+  const sendInFlightRef = useRef(false);
   const messagesScrollRef = useRef<ScrollView>(null);
   const keyboardHeight = useKeyboardState((state) => state.height);
   const { shouldReduceMotion } = useMotionReduction();
@@ -100,11 +101,13 @@ export function FirstChatScreen() {
   };
 
   const sendMessage = async () => {
-    if (!inputText.trim() || isLoading) return;
+    const text = inputText.trim();
+    if (!text || isLoading || sendInFlightRef.current) return;
+    sendInFlightRef.current = true;
 
     const userMessage: Message = {
       id: Date.now().toString(),
-      text: inputText.trim(),
+      text,
       isUser: true,
       timestamp: new Date(),
     };
@@ -123,13 +126,12 @@ export function FirstChatScreen() {
     setHasTriedChat(true);
 
     try {
-      const response = await DNSService.queryLLM(
-        inputText.trim(),
-        undefined,
-        false,
-      );
+      const response = await DNSService.queryLLM(text, undefined, false);
 
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current) {
+        sendInFlightRef.current = false;
+        return;
+      }
 
       setMessages((prev) =>
         prev.map((msg) =>
@@ -141,7 +143,10 @@ export function FirstChatScreen() {
     } catch (error) {
       devWarn("[FirstChatScreen] DNS query failed", error);
 
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current) {
+        sendInFlightRef.current = false;
+        return;
+      }
 
       setMessages((prev) =>
         prev.map((msg) =>
@@ -155,6 +160,7 @@ export function FirstChatScreen() {
         ),
       );
     }
+    sendInFlightRef.current = false;
     // Replaces `finally`; mount-guarded so the early `!isMountedRef` returns
     // (where this is a no-op) skip it harmlessly.
     if (isMountedRef.current) {
