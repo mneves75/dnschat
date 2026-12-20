@@ -54,14 +54,15 @@ export function createInitialEncryptionKeyState(
 }
 
 /**
- * Single-flight slot selector for `encryptionService.loadEncryptionKey`.
- * Read (`allowCreation=false`) and write (`allowCreation=true`) callers MUST
- * never share an in-flight promise: a read must never receive a newly generated
- * key, and a write on empty storage must never inherit a read's missing-key error.
+ * Single-flight slot state for `encryptionService.loadEncryptionKey`.
+ * Key reading/protection shares ONE promise so concurrent decrypt and encrypt
+ * calls never interleave `protectKey()` migrations (F2). Key creation uses a
+ * separate promise so a read (`allowCreation=false`) never waits on or receives
+ * a newly generated key, and a write never inherits a read's missing-key error.
  */
 export type KeyLoadFlightState = {
-  readInFlight: Promise<Uint8Array> | null;
-  writeInFlight: Promise<Uint8Array> | null;
+  readProtectInFlight: Promise<string | null> | null;
+  createKeyInFlight: Promise<Uint8Array> | null;
 };
 
 export function transitionEncryptionKey(

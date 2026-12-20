@@ -22,7 +22,7 @@ const VALID_THEMES = new Set(["system", "light", "dark"]);
 const ALLOWED_SERVERS = new Set(DNS_CONSTANTS.ALLOWED_DNS_SERVERS);
 const UNSAFE_CHARS =
   // eslint-disable-next-line no-control-regex
-  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/;
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/u;
 
 describe("property: txtResponse, sanitizer, server validation, and settings migration", () => {
   it("sanitizeLLMResponseText is idempotent and strips C0/C1/bidi controls while keeping \\n and \\t", () => {
@@ -82,19 +82,20 @@ describe("property: txtResponse, sanitizer, server validation, and settings migr
     );
   });
 
-  it("sanitizeDNSMessageReference always outputs a valid RFC 1035 label or throws", () => {
+  it("sanitizeDNSMessageReference always outputs an empty string, a valid RFC 1035 label, or throws", () => {
     fc.assert(
       fc.property(fc.string({ maxLength: 140 }), (prompt) => {
         let valid = false;
         try {
           const label = sanitizeDNSMessageReference(prompt);
           valid =
-            label.length >= 1 &&
-            label.length <= 63 &&
-            /^[a-z0-9-]+$/.test(label) &&
-            !label.startsWith("-") &&
-            !label.endsWith("-") &&
-            !label.includes("--");
+            label === "" ||
+            (label.length >= 1 &&
+              label.length <= 63 &&
+              /^[a-z0-9-]+$/.test(label) &&
+              !label.startsWith("-") &&
+              !label.endsWith("-") &&
+              !label.includes("--"));
         } catch (error) {
           valid = error instanceof Error;
         }

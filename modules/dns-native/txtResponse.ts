@@ -29,7 +29,7 @@ export class DNSError extends Error {
 // the final response in DNSService.queryLLM so every transport is covered.
 const UNSAFE_RESPONSE_CHARS_REGEX =
   // eslint-disable-next-line no-control-regex
-  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu;
 
 export function sanitizeLLMResponseText(text: string): string {
   return text.replace(UNSAFE_RESPONSE_CHARS_REGEX, "");
@@ -88,6 +88,12 @@ export function parseMultiPartTXTResponse(txtRecords: string[]): string {
       throw new DNSError(
         DNSErrorType.INVALID_RESPONSE,
         "Mixed plain and multipart TXT records",
+      );
+    }
+    if (plainResponse.length > DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS) {
+      throw new DNSError(
+        DNSErrorType.INVALID_RESPONSE,
+        `TXT response has ${plainResponse.length} characters, exceeding maximum response size of ${DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS}`,
       );
     }
     const sanitizedResponse = sanitizeLLMResponseText(plainResponse);
@@ -186,6 +192,12 @@ export function parseMultiPartTXTResponse(txtRecords: string[]): string {
     fullResponse += content;
   }
 
+  if (fullResponse.length > DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS) {
+    throw new DNSError(
+      DNSErrorType.INVALID_RESPONSE,
+      `Multi-part TXT response has ${fullResponse.length} characters, exceeding maximum response size of ${DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS}`,
+    );
+  }
   const sanitizedResponse = sanitizeLLMResponseText(fullResponse);
   if (!sanitizedResponse.trim()) {
     throw new DNSError(

@@ -63,8 +63,8 @@ export class EncryptionPayloadCorruptionError extends Error {
 
 let cachedKey: Uint8Array | null = null;
 const keyLoadFlights: KeyLoadFlightState = {
-  readInFlight: null,
-  writeInFlight: null,
+  readProtectInFlight: null,
+  createKeyInFlight: null,
 };
 let cachedDecoder: TextDecoder | null = null;
 let warnedWebKeyPersisted = false;
@@ -341,42 +341,41 @@ const readKeyProtectingIt = async (): Promise<string | null> => {
   return stored;
 };
 
-const loadEncryptionKey = async (allowCreation = true): Promise<Uint8Array> => {
-  if (cachedKey) return cachedKey;
-  const flightSlot = allowCreation ? "writeInFlight" : "readInFlight";
-  const existingFlight = keyLoadFlights[flightSlot];
-  if (existingFlight) return existingFlight;
-
+const readKeyProtectingItSingleFlight = async (): Promise<string | null> => {
+  if (keyLoadFlights.readProtectInFlight) {
+    return keyLoadFlights.readProtectInFlight;
+  }
   const flight = (async () => {
-    const stored = await (async () => {
-      try {
-        return await readKeyProtectingIt();
-      } catch (error) {
-        if (error instanceof EncryptionKeyCorruptionError) throw error;
-        const cause = error instanceof Error ? error : new Error(String(error));
-        devWarn(
-          `[EncryptionService] Failed to read key from ${getKeyStorageName()}`,
-          cause,
-        );
-        throw new EncryptionKeyUnavailableError(
-          "Encryption key is unavailable",
-          cause,
-        );
-      }
-    })();
-
-    if (stored !== null) {
-      const decoded = decodeStoredKey(stored);
-      cachedKey = decoded;
-      return decoded;
-    }
-
-    if (!allowCreation) {
+    try {
+      return await readKeyProtectingIt();
+    } catch (error) {
+      if (error instanceof EncryptionKeyCorruptionError) throw error;
+      const cause = error instanceof Error ? error : new Error(String(error));
+      devWarn(
+        `[EncryptionService] Failed to read key from ${getKeyStorageName()}`,
+        cause,
+      );
       throw new EncryptionKeyUnavailableError(
-        "Encryption key is missing for existing history",
+        "Encryption key is unavailable",
+        cause,
       );
     }
+  })();
+  keyLoadFlights.readProtectInFlight = flight;
+  try {
+    return await flight;
+  } finally {
+    if (keyLoadFlights.readProtectInFlight === flight) {
+      keyLoadFlights.readProtectInFlight = null;
+    }
+  }
+};
 
+const createKeySingleFlight = async (): Promise<Uint8Array> => {
+  if (keyLoadFlights.createKeyInFlight) {
+    return keyLoadFlights.createKeyInFlight;
+  }
+  const flight = (async () => {
     try {
       return await generateAndPersistKey();
     } catch (error) {
@@ -388,15 +387,33 @@ const loadEncryptionKey = async (allowCreation = true): Promise<Uint8Array> => {
       throw new Error("Encryption key could not be persisted");
     }
   })();
-
-  keyLoadFlights[flightSlot] = flight;
+  keyLoadFlights.createKeyInFlight = flight;
   try {
     return await flight;
   } finally {
-    if (keyLoadFlights[flightSlot] === flight) {
-      keyLoadFlights[flightSlot] = null;
+    if (keyLoadFlights.createKeyInFlight === flight) {
+      keyLoadFlights.createKeyInFlight = null;
     }
   }
+};
+
+const loadEncryptionKey = async (allowCreation = true): Promise<Uint8Array> => {
+  if (cachedKey) return cachedKey;
+
+  const stored = await readKeyProtectingItSingleFlight();
+  if (stored !== null) {
+    const decoded = decodeStoredKey(stored);
+    cachedKey = decoded;
+    return decoded;
+  }
+
+  if (!allowCreation) {
+    throw new EncryptionKeyUnavailableError(
+      "Encryption key is missing for existing history",
+    );
+  }
+
+  return createKeySingleFlight();
 };
 
 export const isEncryptedPayload = (value: string): boolean =>

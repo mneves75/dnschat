@@ -127,6 +127,9 @@ export const DNS_CONSTANTS = {
   // incidental allocation errors. 64 parts * 255 bytes/TXT string is far beyond
   // any legitimate LLM-over-DNS answer.
   MAX_TXT_PARTS: 64,
+  // SECURITY: Upper bound for assembled TXT response length (plain or multipart)
+  // before Markdown rendering. Allows 64 * 255-byte TXT strings (16,320 bytes).
+  MAX_TXT_RESPONSE_CHARS: 16384,
 
   // Character replacements
   SPACE_REPLACEMENT: "-", // Replace spaces with dashes

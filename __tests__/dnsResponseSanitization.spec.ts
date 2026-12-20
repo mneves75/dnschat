@@ -21,11 +21,14 @@ describe("sanitizeLLMResponseText", () => {
     expect(sanitizeLLMResponseText("a\u0080b\u009bc\u009fd")).toBe("abcd");
   });
 
-  it("strips Unicode bidirectional control characters", () => {
-    // U+202A..U+202E (LRE/RLE/PDF/LRO/RLO) and U+2066..U+2069 (LRI/RLI/FSI/PDI)
-    expect(sanitizeLLMResponseText("a\u202ab\u202ec\u2066d\u2069e")).toBe(
-      "abcde",
-    );
+  it("strips Unicode bidirectional and invisible format control characters", () => {
+    // U+202A..U+202E (LRE/RLE/PDF/LRO/RLO), U+2066..U+2069 (LRI/RLI/FSI/PDI),
+    // U+061C (ALM), U+200B..U+200F (ZWSP..RLM), U+2060 (WJ), and U+FEFF (BOM)
+    expect(
+      sanitizeLLMResponseText(
+        "a\u202ab\u202ec\u2066d\u2069e\u061cf\u200bg\u200fh\u2060i\ufeffj",
+      ),
+    ).toBe("abcdefghij");
   });
 
   it("leaves plain multilingual text untouched", () => {
@@ -94,5 +97,21 @@ describe("sanitization applied at the parse choke point", () => {
 
   it("sanitizes via dnsService.parseTXTResponse (UDP/TCP path)", () => {
     expect(parseTXTResponse(["safe\u001b[31mred"])).toBe("safe[31mred");
+  });
+
+  it("caps plain and multipart assembled responses at MAX_TXT_RESPONSE_CHARS", () => {
+    const cap = (DNS_CONSTANTS as { MAX_TXT_RESPONSE_CHARS?: number })
+      .MAX_TXT_RESPONSE_CHARS;
+    expect(cap).toBe(16384);
+    expect(parseMultiPartTXTResponse(["a".repeat(16384)])).toHaveLength(16384);
+    expect(() => parseMultiPartTXTResponse(["a".repeat(16385)])).toThrow(
+      /exceeding maximum response size/i,
+    );
+    expect(() =>
+      parseMultiPartTXTResponse([
+        `1/2:${"a".repeat(8192)}`,
+        `2/2:${"b".repeat(8193)}`,
+      ]),
+    ).toThrow(/exceeding maximum response size/i);
   });
 });

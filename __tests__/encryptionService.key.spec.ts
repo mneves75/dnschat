@@ -301,6 +301,70 @@ describe("encryptionService key handling", () => {
       expect(store.get(MARKER)?.accessible).toBe(DEVICE_ONLY);
       expect(store.has(STAGED)).toBe(false);
     });
+
+    it("serializes concurrent decrypt and encrypt during legacy key protection so the key never disappears", async () => {
+      const seed = launch(legacyStore());
+      const encrypted = await seed.service.encryptString("history");
+
+      const store = legacyStore();
+      const { service, secureStore } = launch(store);
+      let stagedWrites = 0;
+      let originalDeletes = 0;
+      const realGet = secureStore.getItemAsync.getMockImplementation()!;
+      const realSet = secureStore.setItemAsync.getMockImplementation()!;
+      const realDelete = secureStore.deleteItemAsync.getMockImplementation()!;
+
+      secureStore.getItemAsync.mockImplementation(async (key: string) => {
+        await Promise.resolve();
+        return realGet(key);
+      });
+      secureStore.setItemAsync.mockImplementation(
+        async (key: string, value: string, options) => {
+          if (key === STAGED) stagedWrites += 1;
+          await Promise.resolve();
+          await realSet(key, value, options);
+          expect(
+            store.get(KEY)?.value === keyHex ||
+              store.get(STAGED)?.value === keyHex,
+          ).toBe(true);
+        },
+      );
+      secureStore.deleteItemAsync.mockImplementation(async (key: string) => {
+        if (key === KEY) originalDeletes += 1;
+        await Promise.resolve();
+        await realDelete(key);
+        expect(
+          store.get(KEY)?.value === keyHex ||
+            store.get(STAGED)?.value === keyHex,
+        ).toBe(true);
+      });
+
+      const [decrypted, nextEncrypted] = await Promise.all([
+        service.decryptString(encrypted),
+        service.encryptString("next"),
+      ]);
+
+      expect(decrypted).toBe("history");
+      await expect(service.decryptString(nextEncrypted)).resolves.toBe("next");
+      expect(stagedWrites).toBe(1);
+      expect(originalDeletes).toBe(1);
+      expectProtected(store);
+    });
+
+    it("keeps read and create outcomes isolated when decrypt and encrypt race on empty storage", async () => {
+      const store = new Map<string, Entry>();
+      const { service } = launch(store);
+      const fakeCipher = `enc:v1:${"00".repeat(ENCRYPTION_CONSTANTS.IV_LENGTH)}:${"11".repeat(16)}`;
+
+      const [readResult, writeResult] = await Promise.allSettled([
+        service.decryptString(fakeCipher),
+        service.encryptString("first write"),
+      ]);
+
+      expect(readResult.status).toBe("rejected");
+      expect(writeResult.status).toBe("fulfilled");
+      expect(store.get(KEY)?.accessible).toBe(DEVICE_ONLY);
+    });
   });
 
   it("preserves an existing key with invalid length and surfaces typed corruption", async () => {

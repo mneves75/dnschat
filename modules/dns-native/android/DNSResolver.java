@@ -1054,21 +1054,40 @@ public class DNSResolver {
         return new DnsQuery(buffer.array(), transactionId, queryName);
     }
 
+    // Encodes an already-validated FQDN byte-for-byte without re-running
+    // JS-supplied sanitizer regexes after requireQueryNameInZone.
     private byte[] encodeDomainName(String fqdn) throws DNSError {
-        String normalizedFqdn = normalizeQueryName(fqdn);
-        String[] labels = normalizedFqdn.split("\\.");
-        SanitizerConfig config = SANITIZER.get();
-
+        if (fqdn == null || fqdn.isEmpty()) {
+            throw new DNSError(DNSError.Type.QUERY_FAILED, "Query name cannot be empty");
+        }
+        String[] labels = fqdn.split("\\.", -1);
         List<byte[]> labelBytes = new ArrayList<>();
         int totalLength = 1; // null terminator
 
         for (String label : labels) {
-            byte[] bytes = label.getBytes(StandardCharsets.US_ASCII);
-            if (bytes.length > config.maxLabelLength) {
+            if (label.isEmpty()) {
+                throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS label cannot be empty");
+            }
+            if (label.length() > DEFAULT_MAX_LABEL_LENGTH) {
                 throw new DNSError(
                     DNSError.Type.QUERY_FAILED,
-                    "DNS label exceeds " + config.maxLabelLength + " bytes"
+                    "DNS label exceeds " + DEFAULT_MAX_LABEL_LENGTH + " bytes"
                 );
+            }
+            byte[] bytes = new byte[label.length()];
+            for (int i = 0; i < label.length(); i++) {
+                char ch = label.charAt(i);
+                boolean isValid =
+                    (ch >= 'a' && ch <= 'z') ||
+                    (ch >= '0' && ch <= '9') ||
+                    ch == '-';
+                if (!isValid) {
+                    throw new DNSError(
+                        DNSError.Type.QUERY_FAILED,
+                        "DNS label contains disallowed character"
+                    );
+                }
+                bytes[i] = (byte) ch;
             }
 
             labelBytes.add(bytes);

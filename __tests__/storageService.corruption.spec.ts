@@ -77,6 +77,25 @@ describe("StorageService Corruption Handling", () => {
       );
     });
 
+    it("does not resurrect cleared chats into the corruption backup when storage changes before recovery runs", async () => {
+      // Initial load sees corrupt data; before queued recovery writes the backup,
+      // clearAllChats() has removed CHATS_KEY.
+      mockAsyncStorage.getItem
+        .mockResolvedValueOnce("not valid json {{{")
+        .mockResolvedValueOnce(null);
+
+      const result = await StorageService.loadChats();
+
+      expect(result).toEqual([]);
+      expect(mockAsyncStorage.setItem).not.toHaveBeenCalledWith(
+        "@chat_dns_chats_backup",
+        expect.anything(),
+      );
+      expect(mockAsyncStorage.removeItem).not.toHaveBeenCalledWith(
+        "@chat_dns_chats",
+      );
+    });
+
     it.each([false, true])(
       "keeps malformed-schema content out of backup metadata (encrypted=%s)",
       async (encrypted) => {

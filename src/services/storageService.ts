@@ -525,9 +525,20 @@ export class StorageService {
               throw error;
             }
 
+            const snapshotPayload = serializedChats;
+            const latestStoredPayload = await AsyncStorage.getItem(CHATS_KEY);
+            if (
+              !shouldCommitQuarantineBackup(
+                snapshotPayload,
+                latestStoredPayload,
+              )
+            ) {
+              return;
+            }
+
             const backupPayload = await this.createCorruptionBackupPayload(
               error,
-              serializedChats,
+              snapshotPayload,
             );
             await AsyncStorage.setItem(CHAT_BACKUP_KEY, backupPayload);
             devWarn("[StorageService] Corrupted storage backed up", {
@@ -535,8 +546,8 @@ export class StorageService {
             });
 
             try {
-              const latestStoredPayload = await AsyncStorage.getItem(CHATS_KEY);
-              if (latestStoredPayload === serializedChats) {
+              const postBackupPayload = await AsyncStorage.getItem(CHATS_KEY);
+              if (postBackupPayload === snapshotPayload) {
                 await AsyncStorage.removeItem(CHATS_KEY);
                 devWarn("[StorageService] Corrupted storage cleared", {
                   key: CHATS_KEY,

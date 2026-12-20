@@ -32,6 +32,20 @@ describe("external link userinfo spoofing", () => {
     expect(isAllowedExternalUrl("https://llm.pieter.com\\path")).toBe(false);
   });
 
+  it("rejects ASCII control characters that WHATWG URL parsing silently strips", () => {
+    expect(isAllowedExternalUrl("https://llm.pieter.com\n@evil.example/")).toBe(
+      false,
+    );
+    expect(isAllowedExternalUrl("ht\ttps://llm.pieter.com/")).toBe(false);
+    expect(isAllowedExternalUrl("https://llm.pieter.com/\rpath")).toBe(false);
+    expect(isAllowedExternalUrl("https://llm.pieter.com/\u0000path")).toBe(
+      false,
+    );
+    expect(isAllowedExternalUrl("https://llm.pieter.com/\u007fpath")).toBe(
+      false,
+    );
+  });
+
   it("opens the normalized URL it validated, not the raw href", async () => {
     const openURL = jest.fn().mockResolvedValue(undefined);
     Linking.openURL = openURL;
@@ -42,6 +56,39 @@ describe("external link userinfo spoofing", () => {
     expect(openURL).toHaveBeenCalledWith("https://llm.pieter.com/a%20b");
   });
 
+  it("rejects percent-encoded/non-ASCII lookalike hosts, slashless https, and spoofed mailto URLs", () => {
+    expect(isAllowedExternalUrl("https://llm.pi%D0%B5ter.com/")).toBe(false);
+    expect(isAllowedExternalUrl("https://llm.pi\u0435ter.com/")).toBe(false);
+    expect(isAllowedExternalUrl("https://llm.pi%65ter.com/")).toBe(false);
+    expect(isAllowedExternalUrl("https://llm.pieter.com%20/")).toBe(false);
+    expect(isAllowedExternalUrl("https:llm.pieter.com")).toBe(false);
+    expect(isAllowedExternalUrl("https://llm.pieter.com/a%20b")).toBe(true);
+
+    expect(isAllowedExternalUrl("mailto:https://llm.pieter.com")).toBe(false);
+    expect(isAllowedExternalUrl("mailto:user@pi%D0%B5ter.com")).toBe(false);
+    expect(isAllowedExternalUrl("mailto:user@pi\u0435ter.com")).toBe(false);
+    expect(isAllowedExternalUrl("mailto:user@")).toBe(false);
+    expect(isAllowedExternalUrl("mailto:@example.com")).toBe(false);
+    expect(isAllowedExternalUrl("mailto:user@example.com")).toBe(true);
+  });
+
+  it("rejects percent-encoded lookalike hosts under Expo's whatwg-url-minimum parser", () => {
+    const originalURL = globalThis.URL;
+    const { URL: ExpoURL } = require("whatwg-url-minimum") as {
+      URL: typeof URL;
+    };
+    globalThis.URL = ExpoURL;
+    try {
+      expect(isAllowedExternalUrl("https://llm.pi%D0%B5ter.com/")).toBe(false);
+      expect(isAllowedExternalUrl("https://llm.pi%E2%80%AEter.com/")).toBe(
+        false,
+      );
+      expect(isAllowedExternalUrl("https://llm.pieter.com/docs")).toBe(true);
+    } finally {
+      globalThis.URL = originalURL;
+    }
+  });
+
   it("describes the target a tap actually reaches, not the raw href", () => {
     expect(
       describeExternalUrlTarget("https://llm.pieter.com@evil.example/x"),
@@ -49,6 +96,14 @@ describe("external link userinfo spoofing", () => {
     expect(
       describeExternalUrlTarget("https://github.com/mneves75/dnschat/issues"),
     ).toBe("https://github.com");
+    expect(
+      describeExternalUrlTarget(
+        "mailto:support@dnschat.app?subject=Hi&bcc=evil@example.com",
+      ),
+    ).toBe("mailto:support@dnschat.app?subject=Hi&bcc=evil@example.com");
+    expect(describeExternalUrlTarget("mailto:support@dnschat.app")).toBe(
+      "mailto:support@dnschat.app",
+    );
     expect(describeExternalUrlTarget("not a url")).toBe("invalid");
   });
 

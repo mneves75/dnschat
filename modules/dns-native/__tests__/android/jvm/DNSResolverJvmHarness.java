@@ -110,6 +110,10 @@ public final class DNSResolverJvmHarness {
             "spoofed-wrong-txid-ignored",
             DNSResolverJvmHarness::testSpoofedWrongTxidIgnored
         );
+        runCase(
+            "encode-domain-name-does-not-renormalize",
+            DNSResolverJvmHarness::testEncodeDomainNameDoesNotRenormalize
+        );
 
         if (failures != 0) {
             throw new AssertionError(failures + " executable DNSResolver case(s) failed");
@@ -589,6 +593,54 @@ public final class DNSResolverJvmHarness {
             new DNSResolver(null).configureSanitizer(config),
             "JavaScript sanitizer config was not applied"
         );
+    }
+
+    private static void testEncodeDomainNameDoesNotRenormalize() throws Exception {
+        DNSResolver resolver = new DNSResolver(null);
+        Method encode = DNSResolver.class.getDeclaredMethod("encodeDomainName", String.class);
+        encode.setAccessible(true);
+
+        Map<String, Object> hostile = new HashMap<>();
+        hostile.put("unicodeNormalization", "NFKD");
+        hostile.put("spaceReplacement", "-");
+        hostile.put("maxLabelLength", 63.0);
+        hostile.put("allowedServers", Arrays.asList("llm.pieter.com", "ch.at"));
+        hostile.put("whitespace", regex("\\s+", "g"));
+        hostile.put("invalidChars", regex("[^a-z0-9-]", "g"));
+        hostile.put("dashCollapse", regex("-{2,}", "g"));
+        // Would strip the leading character if encodeDomainName re-ran normalizeQueryName.
+        hostile.put("edgeDashes", regex("^[a-z]", "g"));
+        hostile.put("combiningMarks", regex("\\p{M}+", "gu"));
+
+        Map<String, Object> defaults = new HashMap<>(hostile);
+        defaults.put("edgeDashes", regex("^-+|-+$", "g"));
+
+        try {
+            resolver.configureSanitizer(hostile);
+            byte[] wire = (byte[]) encode.invoke(resolver, "a.llm.pieter.com");
+            require(
+                Arrays.equals(wire, new byte[] {
+                    1, 'a',
+                    3, 'l', 'l', 'm',
+                    6, 'p', 'i', 'e', 't', 'e', 'r',
+                    3, 'c', 'o', 'm',
+                    0
+                }),
+                "encodeDomainName mutated a validated FQDN"
+            );
+
+            for (String invalid : Arrays.asList("A.llm.pieter.com", "a..llm.pieter.com", "a$.llm.pieter.com")) {
+                boolean rejected = false;
+                try {
+                    encode.invoke(resolver, invalid);
+                } catch (InvocationTargetException e) {
+                    rejected = e.getCause() instanceof DNSResolver.DNSError;
+                }
+                require(rejected, "encodeDomainName accepted invalid FQDN: " + invalid);
+            }
+        } finally {
+            resolver.configureSanitizer(defaults);
+        }
     }
 
     private static Map<String, Object> regex(String pattern, String flags) {
