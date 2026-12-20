@@ -13,19 +13,35 @@ swiftTest("iOS wire-name identity", () => {
       path.resolve(__dirname, "../../ios/DNSResolver.swift"),
       "utf8",
     );
-    const start = source.indexOf("    private func readName(");
+    const start = source.indexOf("    private func parseDnsTxtResponse(");
     const end = source.indexOf("    // MARK: - Sanitization helpers", start);
+    const txtStart = source.indexOf("private func decodeTXTCharacterStrings(");
+    const txtEnd = source.indexOf("// MARK: - React Native Bridge Support");
     expect(start).toBeGreaterThan(0);
     expect(end).toBeGreaterThan(start);
-    const method = source.slice(start, end).replace("private func", "func");
+    expect(txtStart).toBeGreaterThan(end);
+    expect(txtEnd).toBeGreaterThan(txtStart);
+    const methods = source
+      .slice(start, end)
+      .replace(/private func/g, "func")
+      .replace(/Self\./g, "NameParser.");
+    const txtHelpers = source
+      .slice(txtStart, txtEnd)
+      .replace(/private func/g, "func");
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "dns-name-swift-"));
     const harness = `
 import Foundation
 enum DNSError: Error { case queryFailed(String) }
 final class NameParser {
     static let maxQNameLength = 255
-${method}
+    static let dnsFlagQR: UInt16 = 0x8000
+    static let dnsFlagTC: UInt16 = 0x0200
+    static let dnsOpcodeMask: UInt16 = 0x7800
+    static let dnsRcodeMask: UInt16 = 0x000F
+    static let expectedQDCount = 1
+${methods}
 }
+${txtHelpers}
 func wire(_ labels: [String]) -> [UInt8] {
     labels.flatMap { [UInt8($0.utf8.count)] + Array($0.utf8) } + [0]
 }
@@ -67,6 +83,13 @@ let unicode = try parser.readName(bytes: wire(["K", "llm", "pieter", "com"]), 
 check(unicode.0 != expected, "Unicode casefold")
 let escaped = try parser.readName(bytes: wire(["k\\\\046llm", "pieter", "com"]), offset: 0)
 check(escaped.0 != dotted.0, "escape identity")
+// Foreign malformed TXT RR must be ignored when a matching valid TXT RR exists.
+var pkt: [UInt8] = [0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00]
+pkt += wire(["k", "llm", "pieter", "com"]) + [0x00, 0x10, 0x00, 0x01]
+pkt += wire(["other", "example"]) + [0x00, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x00]
+pkt += [0xC0, 0x0C, 0x00, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x03, 0x02, 0x6F, 0x6B]
+let parsedTxt = try parser.parseDnsTxtResponse(Data(pkt), expectedTransactionId: 0x1234, expectedQueryName: expected)
+check(parsedTxt == ["ok"], "foreign malformed TXT ignored")
 exit(failures == 0 ? 0 : 1)
 `;
     try {
@@ -106,6 +129,7 @@ exit(failures == 0 ? 0 : 1)
           "PASS literal dot label",
           "PASS Unicode casefold",
           "PASS escape identity",
+          "PASS foreign malformed TXT ignored",
           "",
         ].join("\n"),
         stderr: "",

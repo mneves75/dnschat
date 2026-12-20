@@ -106,6 +106,10 @@ public final class DNSResolverJvmHarness {
             "js-sanitizer-config-uses-android-supported-regex-flags",
             DNSResolverJvmHarness::testJsSanitizerConfigUsesAndroidSupportedRegexFlags
         );
+        runCase(
+            "spoofed-wrong-txid-ignored",
+            DNSResolverJvmHarness::testSpoofedWrongTxidIgnored
+        );
 
         if (failures != 0) {
             throw new AssertionError(failures + " executable DNSResolver case(s) failed");
@@ -448,6 +452,45 @@ public final class DNSResolverJvmHarness {
 
     // The owned raw path must preserve UTF-8 split across character-strings and
     // send a fresh query for each request, including identical prompts.
+    private static void testSpoofedWrongTxidIgnored() throws Exception {
+        String queryName = "spoof.llm.pieter.com";
+        InetAddress loopback = InetAddress.getLoopbackAddress();
+        DatagramSocket serverSocket = new DatagramSocket(0, loopback);
+        Thread responder = new Thread(() -> {
+            byte[] payload = new byte[2048];
+            try {
+                DatagramPacket request = new DatagramPacket(payload, payload.length);
+                serverSocket.receive(request);
+                int txId = ((payload[0] & 0xFF) << 8) | (payload[1] & 0xFF);
+                int wrongTxId = (txId ^ 0x55AA) & 0xFFFF;
+                byte[] spoofed = dnsResponse(wrongTxId, queryName, new byte[][] { bytes(5, 'b', 'a', 'd', 'i', 'd') });
+                byte[] valid = dnsResponse(txId, queryName, new byte[][] { bytes(4, 'g', 'o', 'o', 'd') });
+                serverSocket.send(new DatagramPacket(spoofed, spoofed.length, request.getAddress(), request.getPort()));
+                serverSocket.send(new DatagramPacket(valid, valid.length, request.getAddress(), request.getPort()));
+            } catch (Exception ignored) {
+                // Assertion on returned TXT exposes responder failure.
+            }
+        }, "DNSSpoofResponder");
+        responder.setDaemon(true);
+        responder.start();
+
+        DNSResolver resolver = new DNSResolver(null, host -> loopback, 9_500L);
+        try {
+            List<String> records = resolver.queryTXT(
+                "llm.pieter.com",
+                queryName,
+                serverSocket.getLocalPort(),
+                System.currentTimeMillis() + 3_000L
+            ).get(SEAM_LATCH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            require(records.equals(Arrays.asList("good")), "wrong-TXID datagram was not dropped");
+            awaitNoActiveQueries(resolver);
+        } finally {
+            serverSocket.close();
+            responder.join(1_000L);
+            resolver.cleanup();
+        }
+    }
+
     private static void testRawTxtUtf8AndFreshIdenticalQueries() throws Exception {
         Lookup.resetRunCount();
         String queryName = "rawutf8.llm.pieter.com";

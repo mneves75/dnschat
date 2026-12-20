@@ -108,6 +108,7 @@ describe("Android DNSResolver executable JVM boundaries", () => {
       expect(run.stdout).toContain(
         "PASS js-sanitizer-config-uses-android-supported-regex-flags",
       );
+      expect(run.stdout).toContain("PASS spoofed-wrong-txid-ignored");
       expect({
         status: run.status,
         signal: run.signal,
