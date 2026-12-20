@@ -20,7 +20,10 @@ jest.mock("../src/context/OnboardingContext", () => ({
 }));
 
 jest.mock("../src/context/ChatContext", () => ({
-  useChat: () => ({ loadChats: jest.fn() }),
+  useChat: () => ({
+    loadChats: jest.fn(),
+    clearAllChats: jest.fn(async () => undefined),
+  }),
 }));
 
 jest.mock("../src/context/AccessibilityContext", () => ({

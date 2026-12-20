@@ -37,8 +37,19 @@ export function ChatProvider({ children }: ChatProviderProps) {
   const [error, setError] = useState<ChatError | null>(null);
   const sendInFlightRef = useRef(false);
   const loadGenerationRef = useRef(0);
+  const activeLoadRequestsRef = useRef(0);
   const deletedChatIdsRef = useRef<Set<string>>(new Set());
   const clearGenerationRef = useRef(0);
+
+  const finishLoadRequest = () => {
+    activeLoadRequestsRef.current = Math.max(
+      0,
+      activeLoadRequestsRef.current - 1,
+    );
+    if (activeLoadRequestsRef.current === 0 && !sendInFlightRef.current) {
+      setIsLoading(false);
+    }
+  };
 
   // PERFORMANCE: mirror settings into a ref so sendMessage/loadChats read them
   // at call time instead of closing over the settings object. Without this,
@@ -69,6 +80,7 @@ export function ChatProvider({ children }: ChatProviderProps) {
     clearError?: boolean;
   }) => {
     const requestGen = ++loadGenerationRef.current;
+    activeLoadRequestsRef.current += 1;
     setIsLoading(true);
 
     // SCREENSHOT MODE: Load mock conversations for deterministic UI captures
@@ -80,6 +92,7 @@ export function ChatProvider({ children }: ChatProviderProps) {
         settingsRef.current.preferredLocale,
       );
       if (requestGen !== loadGenerationRef.current) {
+        finishLoadRequest();
         return;
       }
       setChats(mockConversations as Chat[]);
@@ -93,7 +106,7 @@ export function ChatProvider({ children }: ChatProviderProps) {
       setError(
         options?.clearError === false ? (options?.preserveError ?? null) : null,
       );
-      setIsLoading(false);
+      finishLoadRequest();
       return;
     }
 
@@ -103,6 +116,7 @@ export function ChatProvider({ children }: ChatProviderProps) {
         recoverOnCorruption: false,
       });
       if (requestGen !== loadGenerationRef.current) {
+        finishLoadRequest();
         return;
       }
       setChats(loadedChats);
@@ -125,6 +139,7 @@ export function ChatProvider({ children }: ChatProviderProps) {
       );
     } catch (err) {
       if (requestGen !== loadGenerationRef.current) {
+        finishLoadRequest();
         return;
       }
       if (err instanceof StorageCorruptionError) {
@@ -134,6 +149,7 @@ export function ChatProvider({ children }: ChatProviderProps) {
         try {
           const recoveredChats = await StorageService.loadChats();
           if (requestGen !== loadGenerationRef.current) {
+            finishLoadRequest();
             return;
           }
           setChats(recoveredChats);
@@ -149,6 +165,7 @@ export function ChatProvider({ children }: ChatProviderProps) {
           }
         } catch {
           if (requestGen !== loadGenerationRef.current) {
+            finishLoadRequest();
             return;
           }
           setChats([]);
@@ -164,10 +181,8 @@ export function ChatProvider({ children }: ChatProviderProps) {
         setError({ kind: "storage" });
       }
     }
-    // Replaces `finally`; the early screenshot-mode path clears loading itself.
-    if (requestGen === loadGenerationRef.current) {
-      setIsLoading(false);
-    }
+    // Replaces `finally`; every early return above also calls finishLoadRequest.
+    finishLoadRequest();
   };
 
   // Effect: load chats on mount. Only the screenshot-mode mock-conversation
@@ -183,13 +198,18 @@ export function ChatProvider({ children }: ChatProviderProps) {
   }, [settings.preferredLocale]);
 
   const createChat = async (title?: string): Promise<Chat> => {
+    const hadActiveLoad = activeLoadRequestsRef.current > 0;
     try {
       const newChat = await StorageService.createChat(title);
+      const supersededLoad = hadActiveLoad || activeLoadRequestsRef.current > 0;
       loadGenerationRef.current += 1;
       deletedChatIdsRef.current.delete(newChat.id);
       setChats((prevChats) => [newChat, ...prevChats]);
       setCurrentChat(newChat);
       setError(null);
+      if (supersededLoad) {
+        void loadChats({ preserveChatId: newChat.id });
+      }
       return newChat;
     } catch (err) {
       devWarn("[ChatContext] Failed to create chat", err);
@@ -217,6 +237,7 @@ export function ChatProvider({ children }: ChatProviderProps) {
       deletedChatIdsRef.current.delete(chatId);
       devWarn("[ChatContext] Failed to delete chat", err);
       setError({ kind: "storage" });
+      throw err;
     }
   };
 

@@ -547,7 +547,7 @@ export function GlassChatList() {
           text: t("screen.glassChatList.actionSheet.deleteChat"),
           style: "destructive",
           onPress: () => {
-            deleteChat(chatId);
+            void deleteChat(chatId).catch(() => {});
             // Haptic feedback
             // Intentionally no-op here: haptics are handled at the component level.
           },

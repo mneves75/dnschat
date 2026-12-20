@@ -22,17 +22,26 @@ export class DNSError extends Error {
 }
 
 // SECURITY: Inbound response sanitization.
-// Strips C0/C1 control characters (keeping \n and \t) and Unicode bidirectional
-// control characters (U+202A-U+202E, U+2066-U+2069) that could be used for
-// terminal-escape or display-spoofing tricks in TXT responses from untrusted
-// DNS servers. Applied at the multipart-parse choke point below and again on
-// the final response in DNSService.queryLLM so every transport is covered.
+// Strips C0/C1 control characters (keeping \n and \t), invisible directional
+// marks (ALM U+061C, ZWSP U+200B, LRM/RLM U+200E-U+200F, WJ U+2060, BOM U+FEFF),
+// Unicode bidirectional overrides/isolates (U+202A-U+202E, U+2066-U+2069), and
+// stray Unicode tag characters (U+E0000-U+E007F) outside valid subdivision-flag
+// tag sequences. Preserves U+200C (ZWNJ) and U+200D (ZWJ) required by Persian
+// and joined emoji. Applied at the multipart-parse choke point below and again
+// on the final response in DNSService.queryLLM so every transport is covered.
 const UNSAFE_RESPONSE_CHARS_REGEX =
   // eslint-disable-next-line no-control-regex
-  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu;
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+const UNICODE_TAG_SEQUENCE_REGEX =
+  /(\u{1F3F4}[\u{E0020}-\u{E007E}]{1,30}\u{E007F})|[\u{E0000}-\u{E007F}]+/gu;
 
 export function sanitizeLLMResponseText(text: string): string {
-  return text.replace(UNSAFE_RESPONSE_CHARS_REGEX, "");
+  return text
+    .replace(UNSAFE_RESPONSE_CHARS_REGEX, "")
+    .replace(
+      UNICODE_TAG_SEQUENCE_REGEX,
+      (_, validFlag?: string) => validFlag ?? "",
+    );
 }
 
 /**

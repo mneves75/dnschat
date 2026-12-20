@@ -6,6 +6,8 @@ const ALLOWED_EXTERNAL_PROTOCOLS = new Set(["https:", "mailto:"]);
 const ASCII_CONTROL_CHAR_REGEX = /[\u0000-\u001F\u007F]/;
 const ASCII_VISIBLE_HOST_REGEX = /^[\x21-\x7E]+$/;
 const MAILTO_FORBIDDEN_ADDRESS_CHARS_REGEX = /[\s<>]/;
+const MAILTO_FORBIDDEN_LOCAL_CHARS_REGEX = /[% ,;?#<>]/;
+const MAILTO_ENCODED_CONTROL_REGEX = /%(?:0[0-9a-f]|1[0-9a-f]|7f)/i;
 
 function isValidHttpsAuthority(url: string): boolean {
   if (!/^https:\/\//i.test(url)) {
@@ -22,10 +24,12 @@ function isValidHttpsAuthority(url: string): boolean {
   );
 }
 
-function isValidMailtoTarget(address: string): boolean {
+function isValidMailtoTarget(address: string, search: string): boolean {
   if (
     address.includes("://") ||
-    MAILTO_FORBIDDEN_ADDRESS_CHARS_REGEX.test(address)
+    MAILTO_FORBIDDEN_ADDRESS_CHARS_REGEX.test(address) ||
+    MAILTO_ENCODED_CONTROL_REGEX.test(address) ||
+    MAILTO_ENCODED_CONTROL_REGEX.test(search)
   ) {
     return false;
   }
@@ -37,6 +41,8 @@ function isValidMailtoTarget(address: string): boolean {
   return Boolean(
     local &&
     domain &&
+    !MAILTO_FORBIDDEN_LOCAL_CHARS_REGEX.test(local) &&
+    ASCII_VISIBLE_HOST_REGEX.test(local) &&
     !domain.includes("%") &&
     ASCII_VISIBLE_HOST_REGEX.test(domain),
   );
@@ -87,7 +93,7 @@ export function isAllowedExternalUrl(url: string): boolean {
       return true;
     }
 
-    return isValidMailtoTarget(parsed.pathname);
+    return isValidMailtoTarget(parsed.pathname, parsed.search);
   } catch {
     return false;
   }

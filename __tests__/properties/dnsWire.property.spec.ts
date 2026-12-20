@@ -125,7 +125,7 @@ describe("property: dnsWire (encodeTxtDnsQuery, validateWireNames, validateDecod
         ]);
         expect(() =>
           decodeDnsPacket(Buffer.concat([query, answer]), bufferFactory),
-        ).toThrow(/DNS|pointer|Truncated/);
+        ).toThrow("Invalid DNS name pointer");
       }),
       { numRuns: 21 },
     );

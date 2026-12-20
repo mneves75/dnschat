@@ -365,6 +365,97 @@ describe("encryptionService key handling", () => {
       expect(writeResult.status).toBe("fulfilled");
       expect(store.get(KEY)?.accessible).toBe(DEVICE_ONLY);
     });
+
+    it("generates only one key when two first writes interleave across read and create flights", async () => {
+      const store = new Map<string, Entry>();
+      const { service, secureStore } = launch(store);
+      const AsyncStorage =
+        require("@react-native-async-storage/async-storage") as {
+          getItem: jest.Mock;
+        };
+      const origAsyncGet = AsyncStorage.getItem.getMockImplementation();
+      AsyncStorage.getItem.mockResolvedValue(null);
+
+      let keyWrites = 0;
+      let firstKeyReadCalls = 0;
+      let writer2ReadReady!: () => void;
+      const writer2ReadEntered = new Promise<void>((resolve) => {
+        writer2ReadReady = resolve;
+      });
+      let releaseWriter2Read!: () => void;
+      const holdWriter2Read = new Promise<void>((resolve) => {
+        releaseWriter2Read = resolve;
+      });
+
+      const realGet = secureStore.getItemAsync.getMockImplementation()!;
+      const realSet = secureStore.setItemAsync.getMockImplementation()!;
+      secureStore.getItemAsync.mockImplementation(async (key: string) => {
+        if (key === KEY) {
+          firstKeyReadCalls += 1;
+          if (firstKeyReadCalls === 2) {
+            writer2ReadReady();
+            await holdWriter2Read;
+          }
+        }
+        return realGet(key);
+      });
+      secureStore.setItemAsync.mockImplementation(
+        async (key: string, value: string, options) => {
+          if (key === KEY) keyWrites += 1;
+          await realSet(key, value, options);
+        },
+      );
+
+      let writer2Promise: Promise<string> | undefined;
+      let releaseWriter1Create!: () => void;
+      const holdWriter1Create = new Promise<void>((resolve) => {
+        releaseWriter1Create = resolve;
+      });
+      let writer1CreateReady!: () => void;
+      const writer1CreateEntered = new Promise<void>((resolve) => {
+        writer1CreateReady = resolve;
+      });
+
+      AsyncStorage.getItem.mockImplementationOnce(async () => {
+        writer1CreateReady();
+        await holdWriter1Create;
+        return null;
+      });
+
+      try {
+        // Writer 1 finishes readKeyProtectingItSingleFlight (null), clearing
+        // readProtectInFlight, then pauses inside generateAndPersistKey.
+        const writer1Promise = service.encryptString("first");
+        await writer1CreateEntered;
+
+        // Writer 2 starts its own read flight and captures null, pausing until
+        // after writer 1 finishes creating and caching key #1.
+        writer2Promise = service.encryptString("second");
+        await writer2ReadEntered;
+
+        releaseWriter1Create();
+        const firstEncrypted = await writer1Promise;
+
+        // Now writer 2's read flight resolves null while createKeyInFlight is
+        // already cleared; the cachedKey recheck must prevent key #2.
+        releaseWriter2Read();
+        const secondEncrypted = await writer2Promise;
+
+        expect(keyWrites).toBe(1);
+        await expect(service.decryptString(firstEncrypted)).resolves.toBe(
+          "first",
+        );
+        await expect(service.decryptString(secondEncrypted)).resolves.toBe(
+          "second",
+        );
+      } finally {
+        if (origAsyncGet) {
+          AsyncStorage.getItem.mockImplementation(origAsyncGet);
+        } else {
+          AsyncStorage.getItem.mockReset();
+        }
+      }
+    });
   });
 
   it("preserves an existing key with invalid length and surfaces typed corruption", async () => {

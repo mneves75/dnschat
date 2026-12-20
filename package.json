@@ -49,7 +49,7 @@
     "verify:security": "pnpm audit && gitleaks detect --source . --redact --no-banner --config .gitleaks.toml",
     "verify:video": "pnpm run typecheck:video && pnpm --filter @dnschat/video run compositions",
     "verify:fast": "pnpm run typecheck && pnpm run fmt:check && pnpm run lint && pnpm run test",
-    "verify:all": "pnpm run typecheck && pnpm run typecheck:dns-native && pnpm run fmt:check && pnpm run lint && pnpm run verify:typed-routes && pnpm run verify:dnsresolver-sync && pnpm run verify:ios-pods && pnpm run verify:react-compiler && pnpm run verify:react-doctor && pnpm run verify:sdk-alignment && pnpm run verify:public-redaction && pnpm run verify:android && pnpm run verify:android-16kb && pnpm run verify:security && pnpm run verify:expo-doctor && pnpm run test && pnpm run test:native",
+    "verify:all": "pnpm run typecheck && pnpm run typecheck:dns-native && pnpm run fmt:check && pnpm run lint && pnpm run verify:typed-routes && pnpm run verify:dnsresolver-sync && pnpm run verify:ios-pods && pnpm run verify:react-compiler && pnpm run verify:react-doctor && pnpm run verify:sdk-alignment && pnpm run verify:public-redaction && pnpm run verify:tla && pnpm run verify:android && pnpm run verify:android-16kb && pnpm run verify:security && pnpm run verify:expo-doctor && pnpm run test && pnpm run test:native",
     "verify:dnsresolver-sync": "node scripts/verify-dnsresolver-sync.js",
     "lint:oxlint": "oxlint .",
     "lint:ast-grep": "node scripts/run-ast-grep.js --config sgconfig.yml",

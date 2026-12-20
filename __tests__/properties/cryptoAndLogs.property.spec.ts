@@ -27,18 +27,21 @@ jest.mock("expo-secure-store", () => ({
 describe("property: encryption roundtrip/tamper rejection and DNS log redaction", () => {
   it("round-trips arbitrary UTF-8 strings through AES-GCM and rejects tampered ciphertext", async () => {
     await fc.assert(
-      fc.asyncProperty(fc.string({ maxLength: 200 }), async (plaintext) => {
-        const encrypted = await encryptString(plaintext);
-        expect(encrypted.startsWith("enc:v1:")).toBe(true);
-        const decrypted = await decryptString(encrypted);
-        expect(decrypted).toBe(plaintext);
+      fc.asyncProperty(
+        fc.fullUnicodeString({ maxLength: 200 }),
+        async (plaintext) => {
+          const encrypted = await encryptString(plaintext);
+          expect(encrypted.startsWith("enc:v1:")).toBe(true);
+          const decrypted = await decryptString(encrypted);
+          expect(decrypted).toBe(plaintext);
 
-        // Flip the final hex nibble of ciphertext/tag; GCM auth must reject it.
-        const lastChar = encrypted.slice(-1);
-        const flipped = lastChar === "0" ? "1" : "0";
-        const tampered = encrypted.slice(0, -1) + flipped;
-        await expect(decryptString(tampered)).rejects.toThrow(Error);
-      }),
+          // Flip the final hex nibble of ciphertext/tag; GCM auth must reject it.
+          const lastChar = encrypted.slice(-1);
+          const flipped = lastChar === "0" ? "1" : "0";
+          const tampered = encrypted.slice(0, -1) + flipped;
+          await expect(decryptString(tampered)).rejects.toThrow(Error);
+        },
+      ),
       { numRuns: 30 },
     );
   });

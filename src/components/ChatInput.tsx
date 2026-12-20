@@ -168,12 +168,15 @@ export function ChatInput({
   React.useEffect(() => {
     // Initialize parent padding immediately so content never jumps on first layout.
     reportHeight(Math.round(heightConstraints.min));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-run when min height changes
+  }, [heightConstraints.min, onHeightChange]);
+
+  React.useEffect(() => {
     return () => {
       refocusTaskRef.current?.cancel();
       refocusTaskRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-run when min height changes
-  }, [heightConstraints.min, onHeightChange]);
+  }, []);
 
   // Reanimated shared values for UI thread performance
   const inputHeight = useSharedValue(heightConstraints.min);

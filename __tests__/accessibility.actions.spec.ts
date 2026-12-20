@@ -66,6 +66,7 @@ const mockChatContext = {
   chats: mockChats,
   createChat: jest.fn(),
   deleteChat: jest.fn(),
+  clearAllChats: jest.fn(async () => undefined),
   setCurrentChat: jest.fn(),
   loadChats: jest.fn(async () => undefined),
   isLoading: false,

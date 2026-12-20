@@ -478,6 +478,76 @@ describe("ChatContext error recovery", () => {
     purgeChat.mockRestore();
   });
 
+  it("clears isLoading and preserves older history when createChat runs during initial load", async () => {
+    const oldChat = makeRecoveredChat("chat-old", "Old");
+    let resolveInitialLoad: ((chats: Chat[]) => void) | null = null;
+    mockStorageService.loadChats
+      .mockImplementationOnce(
+        () =>
+          new Promise<Chat[]>((resolve) => {
+            resolveInitialLoad = resolve;
+          }),
+      )
+      .mockImplementationOnce(async () => storedChats);
+    storedChats = [oldChat];
+
+    await renderProvider();
+    expect(getLatestChat().isLoading).toBe(true);
+
+    let created: Chat | null = null;
+    await act(async () => {
+      created = await getLatestChat().createChat("New");
+    });
+
+    await act(async () => {
+      resolveInitialLoad?.([oldChat]);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(getLatestChat().isLoading).toBe(false);
+    expect(getLatestChat().chats.map((c) => c.id)).toContain(oldChat.id);
+    expect(getLatestChat().chats.map((c) => c.id)).toContain(created!.id);
+    expect(getLatestChat().currentChat?.id).toBe(created!.id);
+  });
+
+  it("clears isLoading when deleteChat supersedes an in-flight load", async () => {
+    const chat = makeRecoveredChat("chat-1", "One");
+    storedChats = [chat];
+    await renderProvider();
+
+    let resolveRefresh: ((chats: Chat[]) => void) | null = null;
+    mockStorageService.loadChats.mockImplementationOnce(
+      () =>
+        new Promise<Chat[]>((resolve) => {
+          resolveRefresh = resolve;
+        }),
+    );
+
+    let refreshPromise: Promise<void>;
+    await act(async () => {
+      refreshPromise = getLatestChat().loadChats();
+      await getLatestChat().deleteChat(chat.id);
+      resolveRefresh?.([chat]);
+      await refreshPromise;
+    });
+
+    expect(getLatestChat().isLoading).toBe(false);
+  });
+
+  it("rethrows deleteChat storage failures so callers can stay on the thread", async () => {
+    await renderProvider();
+    const chat = await createStoredChat("Keep me");
+    mockStorageService.deleteChat.mockRejectedValueOnce(new Error("disk full"));
+
+    await act(async () => {
+      await expect(getLatestChat().deleteChat(chat.id)).rejects.toThrow(
+        "disk full",
+      );
+    });
+    expect(getLatestChat().error).toEqual({ kind: "storage" });
+  });
+
   it("rejects an unsendable message without writing, querying or blaming DNS", async () => {
     await renderProvider();
     await createStoredChat("Validation");

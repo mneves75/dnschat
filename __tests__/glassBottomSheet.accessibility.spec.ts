@@ -106,7 +106,10 @@ jest.mock("../src/context/OnboardingContext", () => ({
   useOnboarding: () => ({ resetOnboarding: jest.fn() }),
 }));
 jest.mock("../src/context/ChatContext", () => ({
-  useChat: () => ({ loadChats: jest.fn(async () => undefined) }),
+  useChat: () => ({
+    loadChats: jest.fn(async () => undefined),
+    clearAllChats: jest.fn(async () => undefined),
+  }),
 }));
 jest.mock("../src/ui/hooks/useTransportTestThrottle", () => ({
   useTransportTestThrottle: () => ({

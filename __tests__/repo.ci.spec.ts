@@ -94,6 +94,25 @@ describe("repo policy: CI configuration exists and matches spec", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("separates build and deploy permissions in pages.yml (H8)", () => {
+    const pages = read(".github/workflows/pages.yml");
+    const buildCommands = runCommandsByJob(pages).get("build") ?? [];
+    const deployCommands = runCommandsByJob(pages).get("deploy") ?? [];
+    const [buildSection = "", deploySection = ""] =
+      pages.split("\n  deploy:\n");
+
+    expect(buildCommands.length).toBeGreaterThan(0);
+    expect(deployCommands).toEqual([]);
+    expect(buildSection).toContain("contents: read");
+    expect(buildSection).not.toContain("pages: write");
+    expect(buildSection).not.toContain("id-token: write");
+    expect(deploySection).toContain("needs: build");
+    expect(deploySection).toContain("pages: write");
+    expect(deploySection).toContain("id-token: write");
+    expect(deploySection).not.toContain("actions/checkout");
+    expect(deploySection).not.toContain("pnpm install");
+  });
+
   it("discovers every spec file that exists on disk", () => {
     // Guards the regression that removing --passWithNoTests was meant to catch:
     // a broken testMatch turns a green run into a run of nothing. A count floor

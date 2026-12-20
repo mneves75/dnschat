@@ -208,8 +208,14 @@ export function Toast({
     visibleRef.current = visible;
   }, [visible]);
 
-  const finishHide = (seq: number) => {
-    if (hideSeqRef.current === seq && !visibleRef.current) {
+  const finishHide = (seq: number, notifyDismiss: boolean) => {
+    if (hideSeqRef.current !== seq) {
+      return;
+    }
+    if (notifyDismiss) {
+      onDismiss();
+    }
+    if (!visibleRef.current) {
       setIsMounted(false);
     }
   };
@@ -217,28 +223,23 @@ export function Toast({
   // Single hide path shared by manual dismiss, auto-dismiss, and the
   // `visible` prop turning false. Reduce-motion short-circuits straight to the
   // end state; otherwise the spring/timing pair runs and notifies on the JS
-  // thread once finished. `notifyDismiss` controls whether onDismiss fires
-  // (the visible->false path must not re-notify the owner).
+  // thread once finished. Sequence validation stays on the JS thread inside
+  // `finishHide` so the UI-thread worklet never captures a mutable ref object
+  // (Worklets 0.10.x freezes/caches cloned ref closures).
   const hideToast = (notifyDismiss: boolean) => {
     visibleRef.current = false;
     const seq = ++hideSeqRef.current;
     if (shouldReduceMotion) {
       translateY.set(hiddenTranslateY);
       opacity.set(0);
-      if (notifyDismiss) {
-        onDismiss();
-      }
-      finishHide(seq);
+      finishHide(seq, notifyDismiss);
       return;
     }
 
     translateY.set(
       withSpring(hiddenTranslateY, SpringConfig.stiff, (finished) => {
-        if (finished && hideSeqRef.current === seq) {
-          if (notifyDismiss) {
-            scheduleOnRN(onDismiss);
-          }
-          scheduleOnRN(finishHide, seq);
+        if (finished) {
+          scheduleOnRN(finishHide, seq, notifyDismiss);
         }
       }),
     );

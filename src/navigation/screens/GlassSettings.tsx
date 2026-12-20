@@ -25,7 +25,6 @@ import { LOCALE_LABEL_KEYS } from "../../i18n/localeMeta";
 import { DEFAULT_DNS_SERVER } from "../../context/settingsStorage";
 import { DNSLogService } from "../../services/dnsLogService";
 import { DNSService } from "../../services/dnsService";
-import { StorageService } from "../../services/storageService";
 import { useImessagePalette } from "../../ui/theme/imessagePalette";
 import { getMinimumTouchTarget } from "../../ui/theme/liquidGlassSpacing";
 import { useScreenEntrance } from "../../ui/hooks/useScreenEntrance";
@@ -81,7 +80,7 @@ export function GlassSettings() {
     resetSettings,
     loading,
   } = useSettings();
-  const { loadChats } = useChat();
+  const { loadChats, clearAllChats } = useChat();
   const { t } = useTranslation();
   const { resetOnboarding } = useOnboarding();
   const palette = useImessagePalette();
@@ -413,7 +412,7 @@ export function GlassSettings() {
             if (clearingData) return;
             setClearingData(true);
             try {
-              await StorageService.clearAllChats();
+              await clearAllChats();
               await DNSLogService.clearLogs();
               showSuccess(
                 t("screen.glassSettings.alerts.clearCacheSuccessTitle"),

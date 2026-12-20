@@ -69,6 +69,27 @@ describe("external link userinfo spoofing", () => {
     expect(isAllowedExternalUrl("mailto:user@pi\u0435ter.com")).toBe(false);
     expect(isAllowedExternalUrl("mailto:user@")).toBe(false);
     expect(isAllowedExternalUrl("mailto:@example.com")).toBe(false);
+    expect(isAllowedExternalUrl("mailto:user%0d%0aBcc:evil@example.com")).toBe(
+      false,
+    );
+    expect(isAllowedExternalUrl("mailto:user%40evil.com@trusted.com")).toBe(
+      false,
+    );
+    expect(isAllowedExternalUrl("mailto:user%2Cevil@example.com")).toBe(false);
+    expect(isAllowedExternalUrl("mailto:user%3Fbcc=evil@example.com")).toBe(
+      false,
+    );
+    expect(
+      isAllowedExternalUrl(
+        "mailto:user@example.com?subject=x%0d%0aBcc:evil@example.com",
+      ),
+    ).toBe(false);
+    expect(isAllowedExternalUrl("mailto:support@dnschat.app")).toBe(true);
+    expect(
+      isAllowedExternalUrl(
+        "mailto:support@dnschat.app?subject=DNSChat%20Support",
+      ),
+    ).toBe(true);
     expect(isAllowedExternalUrl("mailto:user@example.com")).toBe(true);
   });
 

@@ -372,10 +372,12 @@ const readKeyProtectingItSingleFlight = async (): Promise<string | null> => {
 };
 
 const createKeySingleFlight = async (): Promise<Uint8Array> => {
+  if (cachedKey) return cachedKey;
   if (keyLoadFlights.createKeyInFlight) {
     return keyLoadFlights.createKeyInFlight;
   }
   const flight = (async () => {
+    if (cachedKey) return cachedKey;
     try {
       return await generateAndPersistKey();
     } catch (error) {
@@ -401,6 +403,10 @@ const loadEncryptionKey = async (allowCreation = true): Promise<Uint8Array> => {
   if (cachedKey) return cachedKey;
 
   const stored = await readKeyProtectingItSingleFlight();
+  // A concurrent first writer may have finished creating and caching the key
+  // while our read flight was settling; never generate a second key over it.
+  if (cachedKey) return cachedKey;
+
   if (stored !== null) {
     const decoded = decodeStoredKey(stored);
     cachedKey = decoded;

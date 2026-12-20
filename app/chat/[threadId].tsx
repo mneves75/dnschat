@@ -181,9 +181,14 @@ export default function ChatRoute() {
           style: "destructive",
           onPress: () => {
             setIsDeletingRouteChat(true);
-            void deleteChat(routeChat.id).then(() => {
-              replace("/(tabs)");
-            });
+            void deleteChat(routeChat.id).then(
+              () => {
+                replace("/(tabs)");
+              },
+              () => {
+                setIsDeletingRouteChat(false);
+              },
+            );
           },
         },
       ],

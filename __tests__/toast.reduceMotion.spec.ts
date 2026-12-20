@@ -179,6 +179,39 @@ describe("Toast reduce-motion and bounded-content behavior", () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
+  it("ignores stale exit spring callbacks and notifies dismissal on the latest hide cycle", () => {
+    const onDismiss = jest.fn();
+    const rendered = render(props({ onDismiss }));
+
+    // First dismiss starts an exit spring (callback 0).
+    act(() => dismissButton(rendered).props["onPress"]());
+    // Re-show and dismiss again before callback 0 settles (callback 1).
+    act(() =>
+      rendered.update(
+        React.createElement(Toast, props({ visible: false, onDismiss })),
+      ),
+    );
+    act(() =>
+      rendered.update(
+        React.createElement(Toast, props({ visible: true, onDismiss })),
+      ),
+    );
+    act(() => dismissButton(rendered).props["onPress"]());
+    expect(mockSpringCallbacks.length).toBeGreaterThanOrEqual(2);
+
+    const staleCallback = mockSpringCallbacks[0]!;
+    const latestCallback = mockSpringCallbacks[mockSpringCallbacks.length - 1]!;
+
+    // Stale spring finishes: must NOT call onDismiss.
+    act(() => staleCallback(true));
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    // Latest spring finishes: MUST call onDismiss once on JS thread without
+    // relying on a ref captured by the worklet closure.
+    act(() => latestCallback(true));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
   it("auto-dismisses informational toasts but keeps error toasts until the user dismisses them", () => {
     mockReduceMotion = true;
     const infoDismiss = jest.fn();

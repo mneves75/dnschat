@@ -23,12 +23,25 @@ describe("sanitizeLLMResponseText", () => {
 
   it("strips Unicode bidirectional and invisible format control characters", () => {
     // U+202A..U+202E (LRE/RLE/PDF/LRO/RLO), U+2066..U+2069 (LRI/RLI/FSI/PDI),
-    // U+061C (ALM), U+200B..U+200F (ZWSP..RLM), U+2060 (WJ), and U+FEFF (BOM)
+    // U+061C (ALM), U+200B (ZWSP), U+200E..U+200F (LRM/RLM), U+2060 (WJ), U+FEFF (BOM)
     expect(
       sanitizeLLMResponseText(
-        "a\u202ab\u202ec\u2066d\u2069e\u061cf\u200bg\u200fh\u2060i\ufeffj",
+        "a\u202ab\u202ec\u2066d\u2069e\u061cf\u200bg\u200eh\u200fi\u2060j\ufeffk",
       ),
-    ).toBe("abcdefghij");
+    ).toBe("abcdefghijk");
+  });
+
+  it("preserves ZWNJ, ZWJ sequences, and valid subdivision flag tags while stripping stray tags", () => {
+    const persianZwnj = "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645";
+    const familyZwj = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    const englandFlag =
+      "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+    const strayTags = `a\u{E0041}\u{E0042}\u{E007F}b`;
+
+    expect(sanitizeLLMResponseText(persianZwnj)).toBe(persianZwnj);
+    expect(sanitizeLLMResponseText(familyZwj)).toBe(familyZwj);
+    expect(sanitizeLLMResponseText(englandFlag)).toBe(englandFlag);
+    expect(sanitizeLLMResponseText(strayTags)).toBe("ab");
   });
 
   it("leaves plain multilingual text untouched", () => {

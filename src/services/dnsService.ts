@@ -822,6 +822,7 @@ export class DNSService {
                 method,
                 queryContext,
                 methodDeadline,
+                deadline,
                 lifecycleToken,
               ),
               methodBudgetMs,
@@ -1604,6 +1605,7 @@ export class DNSService {
     method: "native" | "udp" | "tcp" | "mock",
     context: DNSQueryContext,
     deadline: number,
+    overallDeadline: number,
     lifecycleToken: QueryLifecycleToken,
   ): Promise<{
     response: string;
@@ -1759,8 +1761,7 @@ export class DNSService {
                   errorKind === "budget" ||
                   (nativeError instanceof DNSError &&
                     nativeError.type === DNSErrorType.TIMEOUT &&
-                    (Date.now() >= deadline ||
-                      details.message.toLowerCase().includes("deadline")))
+                    Date.now() >= overallDeadline)
                 ) {
                   throw this.createQueryBudgetError();
                 }

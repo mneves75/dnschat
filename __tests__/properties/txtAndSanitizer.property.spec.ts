@@ -22,16 +22,43 @@ const VALID_THEMES = new Set(["system", "light", "dark"]);
 const ALLOWED_SERVERS = new Set(DNS_CONSTANTS.ALLOWED_DNS_SERVERS);
 const UNSAFE_CHARS =
   // eslint-disable-next-line no-control-regex
-  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/u;
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/;
+const UNSAFE_TAG_CHARS = /[\u{E0000}-\u{E007F}]/u;
+const SEEDED_UNSAFE_CHAR = fc.constantFrom(
+  "\u0000",
+  "\u0007",
+  "\u001b",
+  "\u007f",
+  "\u009b",
+  "\u061c",
+  "\u200b",
+  "\u200e",
+  "\u200f",
+  "\u202e",
+  "\u2060",
+  "\u2066",
+  "\ufeff",
+  "\u{E0041}",
+  "\u{E007F}",
+);
 
 describe("property: txtResponse, sanitizer, server validation, and settings migration", () => {
-  it("sanitizeLLMResponseText is idempotent and strips C0/C1/bidi controls while keeping \\n and \\t", () => {
+  it("sanitizeLLMResponseText is idempotent and strips unsafe controls, bidi marks, and stray tags", () => {
+    const unicodeWithUnsafe = fc
+      .array(fc.oneof(fc.fullUnicode(), SEEDED_UNSAFE_CHAR), { maxLength: 60 })
+      .map((chars) => chars.join(""));
+
     fc.assert(
-      fc.property(fc.string({ maxLength: 120 }), (input) => {
+      fc.property(unicodeWithUnsafe, (input) => {
         const once = sanitizeLLMResponseText(input);
         const twice = sanitizeLLMResponseText(once);
         expect(twice).toBe(once);
         expect(UNSAFE_CHARS.test(once)).toBe(false);
+        expect(
+          UNSAFE_TAG_CHARS.test(
+            once.replace(/\u{1F3F4}[\u{E0020}-\u{E007E}]{1,30}\u{E007F}/gu, ""),
+          ),
+        ).toBe(false);
       }),
       { numRuns: 200 },
     );
@@ -82,9 +109,12 @@ describe("property: txtResponse, sanitizer, server validation, and settings migr
     );
   });
 
-  it("sanitizeDNSMessageReference always outputs an empty string, a valid RFC 1035 label, or throws", () => {
+  it("sanitizeDNSMessageReference always outputs an empty string, a valid RFC 1035 label, or throws a limit error", () => {
+    expect(sanitizeDNSMessageReference("Água São Paulo")).toBe(
+      "agua-sao-paulo",
+    );
     fc.assert(
-      fc.property(fc.string({ maxLength: 140 }), (prompt) => {
+      fc.property(fc.fullUnicodeString({ maxLength: 140 }), (prompt) => {
         let valid = false;
         try {
           const label = sanitizeDNSMessageReference(prompt);
@@ -97,7 +127,9 @@ describe("property: txtResponse, sanitizer, server validation, and settings migr
               !label.endsWith("-") &&
               !label.includes("--"));
         } catch (error) {
-          valid = error instanceof Error;
+          valid =
+            error instanceof Error &&
+            /Message too long|exceeds DNS label limit/.test(error.message);
         }
         expect(valid).toBe(true);
       }),
@@ -105,9 +137,11 @@ describe("property: txtResponse, sanitizer, server validation, and settings migr
     );
   });
 
-  it("validateDNSServer rejects every server outside the allowlist", () => {
+  it("validateDNSServer accepts allowlisted forms and rejects every server outside the allowlist", () => {
+    expect(validateDNSServer("llm.pieter.com.")).toBe("llm.pieter.com");
+    expect(validateDNSServer("CH.AT")).toBe("ch.at");
     fc.assert(
-      fc.property(fc.string({ maxLength: 80 }), (candidate) => {
+      fc.property(fc.fullUnicodeString({ maxLength: 80 }), (candidate) => {
         const normalized = candidate.trim().toLowerCase().replace(/\.+$/g, "");
         let valid = false;
         if (ALLOWED_SERVERS.has(normalized)) {
