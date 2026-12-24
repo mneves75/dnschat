@@ -36,12 +36,12 @@ export function FirstChatScreen() {
   const insets = useSafeAreaInsets();
   const isMountedRef = useRef(true);
   const sendInFlightRef = useRef(false);
-  const messagesScrollRef = useRef<ScrollView>(null);
+  const messagesScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const keyboardHeight = useKeyboardState((state) => state.height);
   const { shouldReduceMotion } = useMotionReduction();
   const minimumTouchTarget = getMinimumTouchTarget();
 
-  const [messages, setMessages] = useState<Message[]>([
+  const [messages, setMessages] = useState<Message[]>(() => [
     {
       id: "1",
       text: t("screen.onboarding.firstChat.welcomeMessage"),

@@ -1,3 +1,8 @@
+// React Native always provides animation frames; the node environment does not.
+global.requestAnimationFrame ??= (callback) =>
+  setTimeout(() => callback(Date.now()), 0);
+global.cancelAnimationFrame ??= (id) => clearTimeout(id);
+
 // Mock AsyncStorage for node/Jest environment
 jest.mock("@react-native-async-storage/async-storage", () =>
   require("@react-native-async-storage/async-storage/jest/async-storage-mock"),

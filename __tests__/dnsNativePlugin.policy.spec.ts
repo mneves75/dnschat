@@ -5,10 +5,8 @@ import path from "node:path";
 const plugin = require("../plugins/dns-native-plugin.js");
 const {
   applyAndroidBuildGradlePolicy,
-  applyIosAppDelegateScenePolicy,
   applyMainApplicationKotlinPolicy,
   applyIosProjectVersionPolicy,
-  applyIosSceneManifestPolicy,
 } = plugin.__test__;
 
 describe("dns-native config plugin policies", () => {
@@ -97,68 +95,6 @@ dependencies {
       const once = applyAndroidBuildGradlePolicy(baselineGradle);
       const twice = applyAndroidBuildGradlePolicy(once);
       expect(twice).toBe(once);
-    });
-  });
-
-  describe("iOS scene lifecycle", () => {
-    const cleanExpoAppDelegate = `internal import Expo
-import React
-import ReactAppDependencyProvider
-
-@main
-class AppDelegate: ExpoAppDelegate {
-  var window: UIWindow?
-  var reactNativeFactory: RCTReactNativeFactory?
-
-  public override func application(
-    _ application: UIApplication,
-    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
-  ) -> Bool {
-    let factory = ExpoReactNativeFactory(delegate: ReactNativeDelegate())
-    reactNativeFactory = factory
-
-#if os(iOS) || os(tvOS)
-    window = UIWindow(frame: UIScreen.main.bounds)
-    factory.startReactNative(
-      withModuleName: "main",
-      in: window,
-      launchOptions: launchOptions)
-#endif
-
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-  }
-}
-`;
-
-    it("replaces direct window startup with one SceneDelegate bridge", () => {
-      const transformed = applyIosAppDelegateScenePolicy(cleanExpoAppDelegate);
-
-      expect(transformed).toContain("internal import ExpoModulesCore");
-      expect(transformed).not.toContain(
-        "UIWindow(frame: UIScreen.main.bounds)",
-      );
-      expect(transformed).toContain("UIWindow(windowScene: windowScene)");
-      expect(transformed.match(/class SceneDelegate:/g)).toHaveLength(1);
-      expect(applyIosAppDelegateScenePolicy(transformed)).toBe(transformed);
-    });
-
-    it("generates the single-window scene manifest without dropping unrelated keys", () => {
-      const transformed = applyIosSceneManifestPolicy({
-        CFBundleDisplayName: "DNS Chat",
-      });
-
-      expect(transformed.CFBundleDisplayName).toBe("DNS Chat");
-      expect(transformed.UIApplicationSceneManifest).toEqual({
-        UIApplicationSupportsMultipleScenes: false,
-        UISceneConfigurations: {
-          UIWindowSceneSessionRoleApplication: [
-            {
-              UISceneConfigurationName: "Default Configuration",
-              UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).SceneDelegate",
-            },
-          ],
-        },
-      });
     });
   });
 

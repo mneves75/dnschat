@@ -206,14 +206,12 @@ function validateWireNames(data: NodeBuffer): void {
       if (expandedLength > 255) throw new Error("DNS name exceeds 255 bytes");
       for (let i = 0; requireHostnameBytes && i < length; i++) {
         const byte = data[offset + i]!;
-        if (
-          !(
-            byte === 45 ||
-            (byte >= 48 && byte <= 57) ||
-            (byte >= 65 && byte <= 90) ||
-            (byte >= 97 && byte <= 122)
-          )
-        )
+        if (!(
+          byte === 45 ||
+          (byte >= 48 && byte <= 57) ||
+          (byte >= 65 && byte <= 90) ||
+          (byte >= 97 && byte <= 122)
+        ))
           throw new Error("DNS label contains non-hostname bytes");
       }
       offset += length;

@@ -85,12 +85,6 @@ module.exports = {
     removeEventListener: noop,
     exitApp: noop,
   },
-  InteractionManager: {
-    runAfterInteractions: (cb) => {
-      if (typeof cb === "function") cb();
-      return { cancel: noop };
-    },
-  },
   DynamicColorIOS: (config) => config?.light ?? null,
   PlatformColor: (name) => name,
 };

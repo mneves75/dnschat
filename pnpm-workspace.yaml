@@ -14,6 +14,7 @@ nodeLinker: hoisted
 enableGlobalVirtualStore: false
 allowBuilds:
   '@ast-grep/cli': true
+  '@parcel/watcher': false
   esbuild: true
 
 # Security version floors (formerly npm-style "overrides" in package.json,
@@ -36,14 +37,19 @@ overrides:
   'plist>@xmldom/xmldom': '>=0.9.12'
   # GHSA-c83g-rgw3-j3cx / GHSA-73wf-gq98-2v4g. Caret floor: every consumer wants 4.x.
   browserslist: '^4.28.7'
-  # GHSA-vcc3-ghjq-m6fr: query-string's pinned patch consumes the fixed ESM default export.
-  'query-string>decode-uri-component': '^0.5.1'
   brace-expansion: '^5.0.12'
   compression: '^1.8.2'
+  # GHSA-4x64-245j-54h4 (css-what) and GHSA-42h4-gpjh-8xhf (domutils) are only fixed
+  # under css-select 7. Its sole consumer, react-native-svg/css, is not imported by the app.
+  css-select: '^7.0.0'
+  'css-select>css-what': '^8.1.0'
+  'css-select>domutils': '^4.0.3'
   cross-spawn: '^7.1.1'
   fast-uri: '^3.1.9'
   'glob@^13': '^14.0.6'
   'glob@^14': '^14.0.6'
+  # Dev-only (Jest coverage). glob@10 has no patched 10.x release.
+  'test-exclude>glob': '^14.0.6'
   handlebars: '^4.7.10'
   js-yaml: '^5.4.1'
   markdown-it: '^14.3.3'
@@ -60,24 +66,17 @@ overrides:
   source-map-js: '^1.2.2'
   terser: '^5.51.3'
   tinypool: '^2.1.2'
-  uuid: '>=11.1.1'
   ws: '^8.23.0'
   yaml: '>=2.8.3'
   'zod@^4': '^4.6.6'
 
-patchedDependencies:
-  expo-haptics@57.0.3: patches/expo-haptics@57.0.3.patch
-  query-string@7.1.3: patches/query-string@7.1.3.patch
-
-# Moderate transitive advisories with no compatible non-breaking fix (recheck: 2027-02-01).
-# - GHSA-c6wh-w8c3-cv3g: glob@7.2.3 under dev-only jest@29 -> babel-plugin-istanbul/reporters;
-#   patched only in glob@>=14.0.6 (7-major API break). Not bundled into app runtime.
-# - GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff: css-what@6.2.2 under
-#   react-native-svg@15 -> css-select@5; patched only in ESM-only css-what@>=8.1.0.
-#   App only passes static JSX SVG icons (no untrusted CSS selector parsing).
+# Transitive advisories with no compatible non-breaking fix (recheck: 2027-02-01).
+# - GHSA-rwwr-mcmf-whxp (high): plist@3 under build-time @expo/config-plugins -> xcode ->
+#   simple-plist@1.3.1, which only parses this repo's own Xcode files and is never bundled
+#   in the app. The fix (plist@>=5.0.1) is ESM-only and breaks simple-plist's require().
 auditConfig:
   ignoreGhsas:
-    - GHSA-c6wh-w8c3-cv3g
-    - GHSA-4x64-245j-54h4
-    - GHSA-2xp8-p559-r942
-    - GHSA-9j36-46c5-8qff
+    - GHSA-rwwr-mcmf-whxp
+
+patchedDependencies:
+  expo-haptics@58.0.8: patches/expo-haptics@58.0.8.patch

@@ -94,7 +94,7 @@ describe("repo policy: dependency hygiene", () => {
     // declared there would look enforced while resolving to a vulnerable version.
     expect(pkg.overrides).toBeUndefined();
 
-    for (const name of ["brace-expansion", "js-yaml", "uuid", "ws"]) {
+    for (const name of ["brace-expansion", "js-yaml", "ws"]) {
       expect(overrides[name]).toBeDefined();
     }
   });

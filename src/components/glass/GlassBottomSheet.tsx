@@ -91,7 +91,7 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
   const [translateY] = React.useState(() => new Animated.Value(1000));
   const [animatedBackdropOpacity] = React.useState(() => new Animated.Value(0));
   const [scale] = React.useState(() => new Animated.Value(0.96));
-  const sheetRef = React.useRef<View>(null);
+  const sheetRef = React.useRef<React.ComponentRef<typeof View>>(null);
   const restoreFocusRef = React.useRef<HTMLElement | null>(null);
   const onCloseRef = React.useRef(onClose);
   const useNativeDriver = Platform.OS !== "web";

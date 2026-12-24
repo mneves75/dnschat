@@ -88,7 +88,10 @@ const SCALE_ON_PRESS_BY_VARIANT: Record<RippleVariant, boolean> = {
  * of TouchableOpacity for any new interactive surface. Honours all standard
  * PressableProps including accessibilityRole, accessibilityLabel, hitSlop, etc.
  */
-export const PressableRipple = forwardRef<View, PressableRippleProps>(
+export const PressableRipple = forwardRef<
+  React.ComponentRef<typeof View>,
+  PressableRippleProps
+>(
   (
     {
       variant = "surface",

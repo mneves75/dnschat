@@ -48,7 +48,6 @@
           "image": "./assets/splash-icon.png"
         }
       ],
-      "react-native-edge-to-edge",
       "./plugins/dns-native-plugin",
       [
         "expo-build-properties",
@@ -73,7 +72,7 @@
             }
           },
           "android": {
-            "compileSdkVersion": 36,
+            "compileSdkVersion": 37,
             "targetSdkVersion": 36,
             "minSdkVersion": 24,
             "ndkVersion": "29.0.14206865"
