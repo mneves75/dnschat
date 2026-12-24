@@ -106,7 +106,9 @@ The following documented risks remain unresolved and **block App Store productio
   rounds by `gpt-6.3-astra` and `claude-fable-5-2`; 0 Critical, 0 High.
 - **Advisories:** the four in section 6 are fixed by the upgrades. One is accepted
   until `2027-02-01`: `GHSA-rwwr-mcmf-whxp` in `plist`, which only parses this
-  repository's own Xcode files at build time.
+  repository's own Xcode files at build time. `pnpm audit` skips the Ruby lockfile,
+  where Dependabot reports `GHSA-8474-xrp6-wh69` (High, `activesupport`): also
+  build-time only, with no compatible fix. See `SECURITY.md`.
 - **`F6` (Low, `STORAGE`), fixed:** a downgrade during an unfinished key move leaves
   two different keys. The service read with the main one only, so history written
   with the other failed authentication and was quarantined as corrupt: the chats

@@ -6,6 +6,11 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Security
+
+- Record `GHSA-8474-xrp6-wh69` in CocoaPods' `activesupport`: build-time only, no
+  compatible fix yet. The 5.0.0 dependency check had read only the pnpm lockfile.
+
 ## [5.0.0] - 2026-12-24
 
 Build `95` -> `96`. Staging release `v5.0.0-beta1`: Expo SDK 58, React Native

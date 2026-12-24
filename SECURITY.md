@@ -137,6 +137,13 @@ The 2026-09-15 pre-production review (4.4.5) closed these gaps:
   `2027-02-01`; `pnpm audit` reports nothing else.
   Any suppression needs a blocker, reachability argument and recheck date in
   `pnpm-workspace.yaml`.
+- One Ruby advisory stays open: `GHSA-8474-xrp6-wh69` (High, `activesupport`
+  7.2.3.1 in `ios/Gemfile.lock`, a file `pnpm audit` does not read). No compatible
+  fix exists: it starts at 8.0.5.2, and `cocoapods-core` 1.17.0, the newest
+  release, requires `activesupport < 8`. The flaw needs untrusted text to reach
+  `safe_constantize`. Here the gem serves only CocoaPods on a build machine, over
+  this repository's own files, and it is not in the app bundle. The Dependabot
+  alert is not dismissed. Recheck `2027-02-01`.
 - Secret scanning passes with `gitleaks detect --source . --redact --no-banner --config .gitleaks.toml`.
 - Public-repo leak prevention uses defense in depth: local `gitleaks`,
   `pnpm run verify:public-redaction`, repo hygiene tests, GitHub secret scanning,
