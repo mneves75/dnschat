@@ -151,7 +151,10 @@ committed precompiled pod state after the build. After any prebuild, run
 `pnpm run verify:dnsresolver-sync` and pods with `pnpm run verify:ios-pods`.
 
 Android CI builds both `:app:assembleDebug` and `:app:assembleRelease` with JDK 17,
-then checks 16KB alignment. A signed or unsigned successful archive is compilation
+then checks 16KB alignment. iOS CI (`ios.yml`) compiles the Release simulator app when
+native inputs change. Both keep the built app as an artifact for 3 days, so a loaded or
+full machine can still run the exact build:
+`gh run download <run> -n ios-simulator-release` (or `android-release-unsigned`). A signed or unsigned successful archive is compilation
 evidence; it does not prove process survival, interactions or store acceptance.
 
 For signed exports, an `exportArchive Copy failed` error may come from Homebrew
