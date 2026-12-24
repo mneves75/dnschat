@@ -24,7 +24,10 @@ unauthenticated-transport decisions in `SECURITY.md`.
   Plugin 9 refuses the older rules file.
 - Hand the iOS scene life cycle to Expo's `ExpoAppSceneDelegate`. The local
   `SceneDelegate` bridge, its config-plugin rewrite and its template are gone.
-- Remove `react-native-edge-to-edge`; React Native 0.88 draws edge to edge.
+- Remove `react-native-edge-to-edge`; React Native 0.88 draws edge to edge. The
+  root layout now owns the status bar color and keeps the Android tabs below it.
+- Android tab icons are vector drawables. Expo SDK 58 needs `expo-symbols` and its
+  19 MB font set for the previous icon names, and the app does not open without it.
 - Split the largest screens into small named components: Settings (its transport
   test is now `TransportTestSection`), Logs rows, message bubbles and the bottom
   sheet, which now relies on the web `Modal`'s own focus trap.

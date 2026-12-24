@@ -8,12 +8,15 @@ export default function TabsLayout() {
   // tab and the secondary (gray) color to unselected tabs automatically. Forcing
   // a single gray color defeated the selected-state accent, hiding which tab is
   // active (HIG "recognition over recall").
+  //
+  // Android icons are vectors in android/app/src/main/res/drawable. The `md` names
+  // crash the app at launch without expo-symbols, which brings a 19 MB font set.
   return (
     <NativeTabs>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Icon
           sf="bubble.left.and.bubble.right.fill"
-          md="forum"
+          drawable="tab_chat"
         />
         <NativeTabs.Trigger.Label>
           {t("navigation.tabs.chat")}
@@ -21,14 +24,17 @@ export default function TabsLayout() {
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="logs">
-        <NativeTabs.Trigger.Icon sf="list.bullet.rectangle" md="receipt_long" />
+        <NativeTabs.Trigger.Icon
+          sf="list.bullet.rectangle"
+          drawable="tab_logs"
+        />
         <NativeTabs.Trigger.Label>
           {t("navigation.tabs.logs")}
         </NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="about">
-        <NativeTabs.Trigger.Icon sf="info.circle.fill" md="info" />
+        <NativeTabs.Trigger.Icon sf="info.circle.fill" drawable="tab_about" />
         <NativeTabs.Trigger.Label>
           {t("navigation.tabs.about")}
         </NativeTabs.Trigger.Label>
