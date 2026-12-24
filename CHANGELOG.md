@@ -53,6 +53,13 @@ unauthenticated-transport decisions in `SECURITY.md`.
   an ast-grep rule rejects style functions on animated components.
 - Bottom sheets were solid light blue on iOS and showed a grey frame on Android.
   Glass was drawn over an opaque sheet; the sheet is now the plain surface.
+- The chat list showed when a chat was created, not its last message. It now shows
+  the last activity and sorts by it.
+- On Android the tab bar followed the system theme, so it stayed light with the app
+  set to dark. It now uses the app's own colors.
+- Replies had more space above and below the text than sent messages, the send arrow
+  was a third of its intended size, and the transport test button touched the edges
+  of its card.
 - **Layout shift, chat list and Logs:** skeleton rows had their own sizes, so
   the list jumped when data arrived. They now use the real rows' boxes. A chat
   without messages has the same row height as the others.

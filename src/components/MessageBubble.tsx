@@ -55,7 +55,10 @@ function getMarkdownStyles(
       fontSize: bodyFontSize,
       lineHeight: bodyLineHeight,
       letterSpacing: bodyLetterSpacing,
+      // Space between blocks only, so a reply sits as evenly as a sent message.
+      rowGap: 10,
     },
+    paragraph: { marginTop: 0, marginBottom: 0 },
     code_inline: {
       backgroundColor: codeBg,
       color: warningColor,

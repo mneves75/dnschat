@@ -192,6 +192,7 @@ export function TransportTestSection() {
 const styles = StyleSheet.create({
   testCapsule: {
     marginVertical: 8,
+    marginHorizontal: 20,
     alignItems: "center",
     padding: 10,
   },

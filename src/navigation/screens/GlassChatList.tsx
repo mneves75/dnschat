@@ -32,7 +32,7 @@ import { PressableRipple } from "../../components/PressableRipple";
 import { TrashIcon } from "../../components/icons/TrashIcon";
 import { PlusIcon } from "../../components/icons/PlusIcon";
 import { ChevronIcon } from "../../components/icons/ChevronIcon";
-import { formatDistanceToNow } from "date-fns";
+import { compareDesc, formatDistanceToNow } from "date-fns";
 import { useTranslation } from "../../i18n";
 import { useImessagePalette } from "../../ui/theme/imessagePalette";
 import { useTypography } from "../../ui/hooks/useTypography";
@@ -100,7 +100,7 @@ const GlassChatItem: React.FC<ChatItemProps> = ({
       : (lastMessage?.content ?? t("screen.glassChatList.noMessages"));
   const messageCount = chat.messages.length;
   const displayTitle = displayChatTitle(chat.title, t);
-  const timeAgo = formatDistanceToNow(chat.createdAt, {
+  const timeAgo = formatDistanceToNow(chat.updatedAt, {
     addSuffix: true,
     locale: getDateFnsLocale(locale),
   });
@@ -572,7 +572,9 @@ export function GlassChatList() {
         <Animated.View style={animatedStyle}>
           <NewConversationSection onPress={handleNewChat} />
           <RecentChatsSection
-            chats={chats}
+            chats={[...chats].sort((a, b) =>
+              compareDesc(a.updatedAt, b.updatedAt),
+            )}
             showSkeleton={showSkeleton}
             opacities={opacities}
             translates={translates}
