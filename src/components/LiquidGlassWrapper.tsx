@@ -3,7 +3,6 @@ import { AccessibilityInfo, Platform, View } from "react-native";
 import type { ViewProps } from "react-native";
 import {
   GlassView,
-  GlassContainer,
   isGlassEffectAPIAvailable as expoIsGlassEffectAPIAvailable,
   isLiquidGlassAvailable as expoIsLiquidGlassAvailable,
 } from "expo-glass-effect";
@@ -14,7 +13,7 @@ import {
 import { splitGlassStyles } from "./glass/glassStyleUtils";
 import { useResolvedColorScheme } from "../ui/theme/resolvedColorScheme";
 
-type GlassVariant = "regular" | "prominent" | "interactive";
+type GlassVariant = "regular" | "interactive";
 
 type GlassShape = "capsule" | "circle" | "rect" | "roundedRect";
 
@@ -38,8 +37,6 @@ export interface LiquidGlassProps extends ViewProps {
   cornerRadius?: number;
   tintColor?: string;
   isInteractive?: boolean;
-  enableContainer?: boolean;
-  containerSpacing?: number;
   children?: React.ReactNode;
 }
 
@@ -169,27 +166,23 @@ export const buildFallbackStyle = (
   const getBackgroundColor = () => {
     if (Platform.OS === "android") {
       // Android: use solid background colors
-      if (variant === "interactive" || variant === "prominent") {
+      if (variant === "interactive") {
         return androidGlass.accentSurface;
       }
       return palette.solid; // Solid surface (white or dark gray)
     }
     // iOS: use semi-transparent for potential glass effect fallback
-    return variant === "interactive" || variant === "prominent"
-      ? palette.accentSurface
-      : palette.surface;
+    return variant === "interactive" ? palette.accentSurface : palette.surface;
   };
 
   const getBorderColor = () => {
     if (Platform.OS === "android") {
-      if (variant === "interactive" || variant === "prominent") {
+      if (variant === "interactive") {
         return androidGlass.accentBorder;
       }
       return androidGlass.border;
     }
-    return variant === "interactive" || variant === "prominent"
-      ? palette.accentBorder
-      : palette.border;
+    return variant === "interactive" ? palette.accentBorder : palette.border;
   };
 
   const backgroundColor = getBackgroundColor();
@@ -312,7 +305,7 @@ const tintForVariant = (
 ) => {
   if (override) return override;
   const palette = getImessagePalette(isDark);
-  if (variant === "interactive" || variant === "prominent") {
+  if (variant === "interactive") {
     return palette.accentTint;
   }
   return palette.tint;
@@ -324,8 +317,6 @@ export const LiquidGlassWrapper: React.FC<LiquidGlassProps> = ({
   cornerRadius,
   tintColor,
   isInteractive = false,
-  enableContainer = false,
-  containerSpacing = 12,
   style,
   children,
   ...rest
@@ -367,30 +358,20 @@ export const LiquidGlassWrapper: React.FC<LiquidGlassProps> = ({
   const containerStyles = [baseContainerStyle, fallbackStyle, containerStyle];
   const glassStyles = [baseContainerStyle, glassStyle];
 
-  const glassContent = (
-    <GlassView
-      glassEffectStyle={reduceTransparency ? "none" : "regular"}
-      isInteractive={isInteractive}
-      tintColor={tint}
-      style={glassStyles}
-      {...rest}
-      key={glassKey}
-    >
-      {children}
-    </GlassView>
+  return (
+    <View style={containerStyles}>
+      <GlassView
+        glassEffectStyle={reduceTransparency ? "none" : "regular"}
+        isInteractive={isInteractive}
+        tintColor={tint}
+        style={glassStyles}
+        {...rest}
+        key={glassKey}
+      >
+        {children}
+      </GlassView>
+    </View>
   );
-
-  if (enableContainer) {
-    return (
-      <View style={containerStyles}>
-        <GlassContainer spacing={containerSpacing} style={glassStyles}>
-          {glassContent}
-        </GlassContainer>
-      </View>
-    );
-  }
-
-  return <View style={containerStyles}>{glassContent}</View>;
 };
 
 export const useLiquidGlassCapabilities = () => {

@@ -1,0 +1,24 @@
+# JSX only exists in Tsx, so this ban has no TypeScript twin.
+id: no-function-style-on-animated-component
+language: Tsx
+severity: error
+message: "Reanimated wraps `style` in an array, so a style function is never called and every style is lost. Pass a plain style."
+rule:
+  kind: jsx_attribute
+  all:
+    - has:
+        kind: property_identifier
+        regex: "^style$"
+    - has:
+        kind: jsx_expression
+        has:
+          any:
+            - kind: arrow_function
+            - kind: function_expression
+    - inside:
+        any:
+          - kind: jsx_opening_element
+          - kind: jsx_self_closing_element
+        has:
+          field: name
+          regex: "^Animated"

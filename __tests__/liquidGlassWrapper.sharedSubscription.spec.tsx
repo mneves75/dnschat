@@ -19,9 +19,6 @@ jest.mock("expo-glass-effect", () => {
         {children}
       </View>
     ),
-    GlassContainer: ({ children }: { children?: React.ReactNode }) => (
-      <View testID="glass-container">{children}</View>
-    ),
   };
 });
 

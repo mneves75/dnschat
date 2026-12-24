@@ -23,13 +23,14 @@
  * @author DNSChat Team
  */
 
-import React, { forwardRef } from "react";
+import React, { forwardRef, useState } from "react";
 import { Platform, Pressable } from "react-native";
 import type {
   GestureResponderEvent,
   PressableProps,
-  PressableStateCallbackType,
+  StyleProp,
   View,
+  ViewStyle,
 } from "react-native";
 import Animated, {
   useAnimatedStyle,
@@ -45,8 +46,10 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export interface PressableRippleProps extends Omit<
   PressableProps,
-  "android_ripple"
+  "android_ripple" | "style"
 > {
+  /** A plain style. Reanimated drops a style function, so none is accepted. */
+  style?: StyleProp<ViewStyle>;
   /** Visual variant — determines default ripple colour on Android, and whether iOS gets scale or opacity feedback. */
   variant?: RippleVariant;
   /** Override ripple colour (Android only). */
@@ -117,6 +120,10 @@ export const PressableRipple = forwardRef<
       !shouldReduceMotion &&
       (pressScale ?? SCALE_ON_PRESS_BY_VARIANT[variant]);
 
+    // iOS opacity dim only carries feedback when scale isn't.
+    const dimsOnPress = Platform.OS === "ios" && !scaleEnabled;
+    const [isPressed, setIsPressed] = useState(false);
+
     const scale = useSharedValue(1);
     const animatedScaleStyle = useAnimatedStyle(() => ({
       transform: [{ scale: scale.get() }],
@@ -126,6 +133,7 @@ export const PressableRipple = forwardRef<
       if (scaleEnabled) {
         scale.set(withSpring(buttonPressScale, SpringConfig.press));
       }
+      if (dimsOnPress) setIsPressed(true);
       onPressIn?.(event);
     };
 
@@ -133,6 +141,7 @@ export const PressableRipple = forwardRef<
       if (scaleEnabled) {
         scale.set(withSpring(1, SpringConfig.press));
       }
+      setIsPressed(false);
       onPressOut?.(event);
     };
 
@@ -146,16 +155,11 @@ export const PressableRipple = forwardRef<
         }
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
-        style={(state: PressableStateCallbackType) => {
-          const resolvedStyle =
-            typeof style === "function" ? style(state) : style;
-          // iOS opacity dim only carries feedback when scale isn't.
-          const withOpacity =
-            Platform.OS === "ios" && state.pressed && !scaleEnabled
-              ? [resolvedStyle, { opacity: pressedOpacity }]
-              : resolvedStyle;
-          return scaleEnabled ? [withOpacity, animatedScaleStyle] : withOpacity;
-        }}
+        style={[
+          style,
+          dimsOnPress && isPressed && { opacity: pressedOpacity },
+          scaleEnabled && animatedScaleStyle,
+        ]}
         {...rest}
       >
         {children}

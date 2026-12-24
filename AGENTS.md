@@ -52,6 +52,7 @@ DNSChat sends short prompts as DNS TXT queries. No accounts, API keys or trackin
 - Add a failing behavioral regression before a bug fix. Do not assert comments, endorsements or implementation spellings as a substitute for behavior. Keep useful native/security structural gates and prove their positive controls.
 - React Compiler stays enabled. Add manual memoization only after profiling proves a compiler bailout and a benefit.
 - Reanimated shared values use `.get()`/`.set()`. Create render-used animated values with lazy `useState`; avoid render-time ref reads. Use compiler-supported cleanup rather than `finally` blocks in component/hook code.
+- Never pass a style function to an `Animated` component; Reanimated drops it and every style with it (`project-rules/astgrep-animated-function-style.yml`).
 - Never add `react-native-reanimated/plugin`: `babel-preset-expo` already registers the worklets transform.
 - Use `useImessagePalette()`, `useResolvedColorScheme()` and `useResponsiveLayout()` for colors, theme and sizing; raw `useColorScheme()` ignores the web theme setting.
 - Use `appAlert()` instead of `Alert.alert`, which does not work on web. Preserve reduce-motion behavior, accessible labels/roles and touch targets.

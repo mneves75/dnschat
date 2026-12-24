@@ -279,6 +279,11 @@ describe("repo policy: lint is portable (no global installs)", () => {
       "tautological-subscript-expect.tsx",
       "no-tautological-jest-equality",
     ],
+    [
+      "animated-function-style.tsx.txt",
+      "animated-function-style.tsx",
+      "no-function-style-on-animated-component",
+    ],
   ])("rejects %s with %s", (fixtureName, sourceName, ruleId) => {
     const result = runLintOnFixture(fixtureName, sourceName);
     const output = `${result.stdout}${result.stderr}`;
@@ -297,6 +302,7 @@ describe("repo policy: lint is portable (no global installs)", () => {
     ["valid-markdown-import.tsx.txt", "valid-markdown-import.tsx"],
     ["valid-call-expect.ts.txt", "valid-call-expect.ts"],
     ["valid-call-expect.tsx.txt", "valid-call-expect.tsx"],
+    ["valid-animated-style.tsx.txt", "valid-animated-style.tsx"],
   ])("accepts the valid ast-grep control %s", (fixtureName, sourceName) => {
     const result = runLintOnFixture(fixtureName, sourceName);
     const output = `${result.stdout}${result.stderr}`;

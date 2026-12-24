@@ -47,6 +47,12 @@ unauthenticated-transport decisions in `SECURITY.md`.
 - If the device held two different keys (an older build installed while a key move
   was unfinished), history written with the second key looked corrupt and was set
   aside. It now opens, because reading tries both keys.
+- Buttons and selectable rows had lost their own style on every platform: no
+  background, padding, minimum height or disabled look. Reanimated never calls a
+  style function, and `PressableRipple` passed one. It now passes a plain style, and
+  an ast-grep rule rejects style functions on animated components.
+- Bottom sheets were solid light blue on iOS and showed a grey frame on Android.
+  Glass was drawn over an opaque sheet; the sheet is now the plain surface.
 - **Layout shift, chat list and Logs:** skeleton rows had their own sizes, so
   the list jumped when data arrived. They now use the real rows' boxes. A chat
   without messages has the same row height as the others.

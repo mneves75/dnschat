@@ -23,7 +23,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "../../i18n";
 import { useMotionReduction } from "../../context/AccessibilityContext";
-import { LiquidGlassWrapper } from "../LiquidGlassWrapper";
 import { useImessagePalette } from "../../ui/theme/imessagePalette";
 import { PressableRipple } from "../PressableRipple";
 import { CloseIcon } from "../icons/CloseIcon";
@@ -221,28 +220,20 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
           },
         ]}
       >
-        <LiquidGlassWrapper
-          variant="prominent"
-          shape="roundedRect"
-          cornerRadius={16}
-          enableContainer
-          style={styles.sheetContent}
+        <SheetHeader
+          title={title}
+          subtitle={subtitle}
+          onClose={showCloseButton ? onClose : undefined}
+        />
+        <ScrollView
+          testID={testID}
+          style={styles.content}
+          contentContainerStyle={styles.contentContainer}
+          keyboardShouldPersistTaps="handled"
         >
-          <SheetHeader
-            title={title}
-            subtitle={subtitle}
-            onClose={showCloseButton ? onClose : undefined}
-          />
-          <ScrollView
-            testID={testID}
-            style={styles.content}
-            contentContainerStyle={styles.contentContainer}
-            keyboardShouldPersistTaps="handled"
-          >
-            {children}
-          </ScrollView>
-          <View style={{ height: insets.bottom }} />
-        </LiquidGlassWrapper>
+          {children}
+        </ScrollView>
+        <View style={{ height: insets.bottom }} />
       </Animated.View>
     </Modal>
   );
@@ -374,10 +365,6 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
-  },
-  sheetContent: {
-    flex: 1,
-    backgroundColor: "transparent",
   },
   header: {
     flexDirection: "row",
