@@ -79,12 +79,8 @@ jest.mock("../src/i18n", () => ({
 }));
 
 jest.mock("../src/ui/hooks/useTypography", () => ({
-  useTypography: () => ({
-    body: { fontSize: 17 },
-    footnote: { fontSize: 13 },
-    title2: { fontSize: 22 },
-    subheadline: { fontSize: 15 },
-  }),
+  useTypography: () =>
+    jest.requireActual("../src/ui/theme/liquidGlassTypography").LiquidGlassType,
 }));
 
 jest.mock("../src/ui/theme/imessagePalette", () => ({

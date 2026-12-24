@@ -286,7 +286,9 @@ describe("accessibility action coverage", () => {
       async (content, collapsed) => {
         // VoiceOver cannot reach a link inside a bubble that is one element.
         const tree = await renderBubble(message({ content }));
-        expect(bubble(tree).props["accessible"]).toBe(collapsed);
+        const { accessible, accessibilityLabel } = bubble(tree).props;
+        expect(accessible).toBe(collapsed);
+        expect(accessibilityLabel !== undefined).toBe(collapsed);
       },
     );
 
@@ -316,16 +318,6 @@ describe("accessibility action coverage", () => {
       expect(node.props["accessibilityHint"]).toBe("Message is loading");
       expect(node.props["accessibilityActions"]).toBeUndefined();
       expect(node.props["onAccessibilityAction"]).toBeUndefined();
-    });
-
-    it("stops grouping the bubble when its markdown exposes a link, so the link stays focusable", async () => {
-      const tree = await renderBubble(
-        message({ content: "See [docs](https://example.com)" }),
-      );
-      const node = bubble(tree);
-
-      expect(node.props["accessible"]).toBe(false);
-      expect(node.props["accessibilityLabel"]).toBeUndefined();
     });
   });
 

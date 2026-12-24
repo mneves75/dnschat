@@ -42,13 +42,4 @@ describe("UI design policy", () => {
 
     expect(offenders).toEqual([]);
   });
-
-  it("keeps Android ripple feedback visible above opaque pressable content", () => {
-    const source = fs.readFileSync(
-      "src/components/PressableRipple.tsx",
-      "utf8",
-    );
-
-    expect(source).toContain("foreground: true");
-  });
 });

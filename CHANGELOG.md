@@ -55,6 +55,10 @@ unauthenticated-transport decisions in `SECURITY.md`.
   style function, and `PressableRipple` passed one. It now passes a plain style, and
   an ast-grep rule rejects a function written inline as the style of an `Animated*`
   component.
+- A reply with a list was squeezed to the width of its title: words broke letter by
+  letter and ran out of the bubble. Lists and tables now set the bubble width.
+  Headings no longer clip, and quotes are readable in dark mode.
+- The chat list preview shows a reply without its Markdown marks.
 - Bottom sheets were solid light blue on iOS and showed a grey frame on Android.
   Glass was drawn over an opaque sheet; the sheet is now the plain surface.
 - Changing a setting added a false "DNS query, NATIVE, 0 ms" to Logs and to its count.
@@ -118,6 +122,8 @@ unauthenticated-transport decisions in `SECURITY.md`.
 - `src/machines/encryptionKeyMachine.ts`, a copy of the service's logic that only
   tests used, and tests that asserted source spelling instead of behavior. The
   behaviors only they guarded now have tests that run the code.
+- Tests that repeated the implementation, copied another test, or guarded code that
+  is gone.
 
 ## [4.5.0] - 2026-12-20
 

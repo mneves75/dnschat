@@ -50,6 +50,7 @@ import { ShareService } from "../../services/ShareService";
 import { useSettings } from "../../context/SettingsContext";
 import type { Chat, ChatError } from "../../types/chat";
 import { chatErrorMessageKey } from "../../utils/chatErrors";
+import { stripMarkdownMarks } from "../../utils/markdownMarks";
 import { displayChatTitle } from "../../utils/chatTitle";
 import { Toast } from "../../components/ui/Toast";
 import { appAlert } from "../../utils/appAlert";
@@ -97,7 +98,9 @@ const GlassChatItem: React.FC<ChatItemProps> = ({
   const previewText =
     lastMessage?.status === "error"
       ? t("screen.chat.errorMessage")
-      : (lastMessage?.content ?? t("screen.glassChatList.noMessages"));
+      : lastMessage?.role === "assistant"
+        ? stripMarkdownMarks(lastMessage.content)
+        : (lastMessage?.content ?? t("screen.glassChatList.noMessages"));
   const messageCount = chat.messages.length;
   const displayTitle = displayChatTitle(chat.title, t);
   const timeAgo = formatDistanceToNow(chat.updatedAt, {

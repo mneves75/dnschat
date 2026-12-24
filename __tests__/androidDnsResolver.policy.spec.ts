@@ -78,12 +78,6 @@ describe("Android DNSResolver native policy", () => {
     expect(source).not.toContain("CallerRunsPolicy");
   });
 
-  it("does not coalesce independently owned native invocations", () => {
-    expect(source).toContain("activeQueries");
-    expect(source).not.toContain("activeQueries.compute(");
-    expect(source).not.toContain("Reusing existing query");
-  });
-
   it("uses cancellable platform hostname resolution on Android 10 and newer", () => {
     expect(source).toContain("Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q");
     expect(source).toContain("android.net.DnsResolver.getInstance().query(");

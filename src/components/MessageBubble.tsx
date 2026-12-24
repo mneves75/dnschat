@@ -3,6 +3,7 @@ import { View, StyleSheet, Platform } from "react-native";
 import type { AccessibilityActionEvent, ViewProps } from "react-native";
 import type { Message } from "../types/chat";
 import { useTypography } from "../ui/hooks/useTypography";
+import type { TypographyScale } from "../ui/theme/liquidGlassTypography";
 import { useImessagePalette } from "../ui/theme/imessagePalette";
 import type { IMessagePalette } from "../ui/theme/imessagePalette";
 import {
@@ -34,38 +35,77 @@ const MARKDOWN_LINK_PATTERN =
 
 const markdownStylesCache = new Map<string, SafeMarkdownStyle>();
 
+// The library gives list text a zero width basis, so in a bubble sized by its
+// content a list counts as empty and wraps letter by letter.
+const LIST_TEXT = {
+  flex: 0,
+  flexGrow: 0,
+  flexShrink: 1,
+  flexBasis: "auto",
+} as const;
+
 function getMarkdownStyles(
-  isDark: boolean,
   textColor: string,
-  warningColor: string,
-  codeBg: string,
-  bodyFontSize: number,
-  bodyLineHeight: number,
-  bodyLetterSpacing: number | undefined,
-  footnoteFontSize: number,
+  palette: IMessagePalette,
+  typography: TypographyScale,
 ): SafeMarkdownStyle {
-  const key = `${isDark}:${textColor}:${warningColor}:${codeBg}:${bodyFontSize}:${bodyLineHeight}:${bodyLetterSpacing ?? ""}:${footnoteFontSize}`;
+  const { body, footnote, headline, title2, title3 } = typography;
+  const codeBg = palette.isDark ? palette.solid : palette.surface;
+  const lineColor = palette.textSecondary;
+  const key = `${textColor}:${palette.warning}:${codeBg}:${lineColor}:${body.fontSize}`;
   const cached = markdownStylesCache.get(key);
   if (cached) {
     return cached;
   }
+  const smallHeading = {
+    fontSize: headline.fontSize,
+    lineHeight: headline.lineHeight,
+    fontWeight: "600",
+  } as const;
   const style: SafeMarkdownStyle = {
     body: {
       color: textColor,
-      fontSize: bodyFontSize,
-      lineHeight: bodyLineHeight,
-      letterSpacing: bodyLetterSpacing,
+      fontSize: body.fontSize,
+      lineHeight: body.lineHeight,
+      letterSpacing: body.letterSpacing,
       // Space between blocks only, so a reply sits as evenly as a sent message.
       rowGap: 10,
     },
     paragraph: { marginTop: 0, marginBottom: 0 },
+    heading1: {
+      fontSize: title2.fontSize,
+      lineHeight: title2.lineHeight,
+      fontWeight: "600",
+    },
+    heading2: {
+      fontSize: title3.fontSize,
+      lineHeight: title3.lineHeight,
+      fontWeight: "600",
+    },
+    heading3: smallHeading,
+    heading4: smallHeading,
+    heading5: smallHeading,
+    heading6: smallHeading,
+    bullet_list_content: LIST_TEXT,
+    ordered_list_content: LIST_TEXT,
+    blockquote: {
+      backgroundColor: "transparent",
+      borderColor: lineColor,
+      borderLeftWidth: 3,
+      marginLeft: 0,
+      paddingHorizontal: 10,
+    },
+    hr: { backgroundColor: lineColor },
+    // Equal columns have no width of their own, so the table needs one.
+    table: { borderColor: lineColor, minWidth: 220 },
+    tr: { borderColor: lineColor },
     code_inline: {
       backgroundColor: codeBg,
-      color: warningColor,
+      color: palette.warning,
       paddingHorizontal: 4,
       paddingVertical: 2,
       borderRadius: 4,
-      fontSize: footnoteFontSize,
+      fontSize: footnote.fontSize,
       fontFamily: MONOSPACE_FONT,
     },
     code_block: {
@@ -183,16 +223,7 @@ function MessageBubbleComponent({
   const actions = useMessageActions(message, visibleText);
   const colors = getBubbleColors(palette, message);
 
-  const markdownStyles = getMarkdownStyles(
-    palette.isDark,
-    colors.text,
-    palette.warning,
-    palette.isDark ? palette.solid : palette.surface,
-    typography.body.fontSize,
-    typography.body.lineHeight,
-    typography.body.letterSpacing,
-    typography.footnote.fontSize,
-  );
+  const markdownStyles = getMarkdownStyles(colors.text, palette, typography);
 
   // Links inside the reply must stay reachable one by one, so such a bubble is
   // not collapsed into a single accessibility element.

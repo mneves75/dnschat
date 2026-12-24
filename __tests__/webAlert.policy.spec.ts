@@ -20,14 +20,6 @@ function stripLineComments(source: string): string {
 }
 
 describe("cross-platform alert policy", () => {
-  it("provides a platform-aware alert utility that branches for web", () => {
-    expect(fs.existsSync(APP_ALERT_PATH)).toBe(true);
-
-    const source = fs.readFileSync(APP_ALERT_PATH, "utf8");
-    expect(source).toContain('Platform.OS === "web"');
-    expect(source).toMatch(/export function appAlert\(/);
-  });
-
   it("keeps react-native Alert out of screens and services (no-op on web)", () => {
     const offenders = listRuntimeSourceFiles().filter((file) => {
       if (!fs.existsSync(file)) return false;
