@@ -40,6 +40,9 @@ unauthenticated-transport decisions in `SECURITY.md`.
 - New `ios` workflow archives the app for simulator and device when native
   inputs change; iOS had no CI build before. Both platforms keep the build
   for three days.
+- CI installs the Android release APK on an emulator, walks the main screens and keeps
+  the screenshots (`scripts/android-smoke.js`). Until now a build that opened on an
+  error screen passed every check.
 - `pnpm run test` uses half of the CPU cores instead of running serially.
 
 ### Fixed
@@ -55,6 +58,8 @@ unauthenticated-transport decisions in `SECURITY.md`.
   Glass was drawn over an opaque sheet; the sheet is now the plain surface.
 - Changing a setting added a false "DNS query, NATIVE, 0 ms" to Logs and to its count.
   Logs now hold only real queries.
+- Finishing the introduction a second time stacked another copy of the tabs over the
+  first. It now returns to the existing ones.
 - The chat list showed when a chat was created, not its last message. It now shows
   the last activity and sorts by it.
 - On Android the tab bar followed the system theme, so it stayed light with the app

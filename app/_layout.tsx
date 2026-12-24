@@ -38,7 +38,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 function RootLayoutContent() {
   const { hasCompletedOnboarding, loading } = useOnboarding();
   const { themePreference } = useSettings();
-  const { replace } = useRouter();
+  const { dismissTo, replace } = useRouter();
   const segments = useSegments();
   const rootNavigationState = useRootNavigationState();
 
@@ -99,13 +99,15 @@ function RootLayoutContent() {
       return;
     }
 
+    // Returns to the tabs already in the stack, if any, instead of adding a copy.
     if (hasCompletedOnboarding && inOnboarding) {
-      replace("/(tabs)");
+      dismissTo("/(tabs)");
     }
   }, [
     hasCompletedOnboarding,
     loading,
     rootNavigationState?.key,
+    dismissTo,
     replace,
     segments,
   ]);

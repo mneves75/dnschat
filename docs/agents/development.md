@@ -156,7 +156,10 @@ simulator and, unsigned, for devices when native inputs change. Both keep the bu
 3 days, so a loaded or full machine can still run the exact build:
 `gh run download <run> -n ios-simulator-release` (also
 `ios-device-release` and `android-release-unsigned`). A simulator app built with
-`CODE_SIGNING_ALLOWED=NO` cannot use the keychain, so it cannot save chats. A signed or unsigned
+`CODE_SIGNING_ALLOWED=NO` cannot use the keychain, so it cannot save chats. The
+`android-smoke` job installs the release APK on an emulator, walks the main screens
+and uploads `android-screenshots`; run `node scripts/android-smoke.js <signed.apk> <dir>`
+to repeat it on a local emulator with a fresh install. A signed or unsigned
 successful archive is compilation evidence; it does not prove process survival,
 interactions or store acceptance.
 
