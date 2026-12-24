@@ -151,11 +151,12 @@ committed precompiled pod state after the build. After any prebuild, run
 `pnpm run verify:dnsresolver-sync` and pods with `pnpm run verify:ios-pods`.
 
 Android CI builds both `:app:assembleDebug` and `:app:assembleRelease` with JDK 17,
-then checks 16KB alignment. iOS CI (`ios.yml`) archives the unsigned Release app for
-simulator and device when native inputs change. Both keep the build as an artifact for
+then checks 16KB alignment. iOS CI (`ios.yml`) archives the Release app for the
+simulator and, unsigned, for devices when native inputs change. Both keep the build as an artifact for
 3 days, so a loaded or full machine can still run the exact build:
-`gh run download <run> -n ios-simulator-release-unsigned` (also
-`ios-device-release-unsigned` and `android-release-unsigned`). A signed or unsigned
+`gh run download <run> -n ios-simulator-release` (also
+`ios-device-release` and `android-release-unsigned`). A simulator app built with
+`CODE_SIGNING_ALLOWED=NO` cannot use the keychain, so it cannot save chats. A signed or unsigned
 successful archive is compilation evidence; it does not prove process survival,
 interactions or store acceptance.
 

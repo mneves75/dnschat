@@ -34,8 +34,8 @@ unauthenticated-transport decisions in `SECURITY.md`.
 - CI runs static checks and tests as separate parallel jobs, caches the pnpm
   store and Gradle outputs, and compiles one ABI for the Android debug build.
   Every shipped ABI is still compiled by the release build.
-- New `ios` workflow archives the unsigned app for simulator and device when
-  native inputs change; iOS had no CI build before. Both platforms keep the build
+- New `ios` workflow archives the app for simulator and device when native
+  inputs change; iOS had no CI build before. Both platforms keep the build
   for three days.
 - `pnpm run test` uses half of the CPU cores instead of running serially.
 
