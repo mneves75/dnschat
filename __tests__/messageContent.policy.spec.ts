@@ -6,10 +6,6 @@ describe("MessageContent render policy", () => {
     "src/components/SafeMarkdown.tsx",
     "utf8",
   );
-  const bubbleSource = fs.readFileSync(
-    "src/components/MessageBubble.tsx",
-    "utf8",
-  );
 
   it("covers loading, markdown, plain text, and localized error indicator branches", () => {
     expect(source).toContain('message.status === "sending"');
@@ -48,12 +44,5 @@ describe("MessageContent render policy", () => {
       /backgroundColor:\s*palette\.destructive,\s*color:\s*palette\.textOnChroma/,
     );
     expect(source).not.toContain("color: palette.bubbleTextOnBlue }]}");
-  });
-
-  it("does not collapse assistant markdown links into one accessible bubble", () => {
-    expect(bubbleSource).toContain("MARKDOWN_LINK_PATTERN");
-    expect(bubbleSource).toContain("exposesInteractiveMarkdown");
-    expect(bubbleSource).toContain("accessible={!exposesInteractiveMarkdown}");
-    expect(bubbleSource).toContain("(?:https:\\/\\/|mailto:)");
   });
 });

@@ -1,9 +1,10 @@
 import React from "react";
 import { View, StyleSheet, Platform } from "react-native";
-import type { AccessibilityActionEvent } from "react-native";
+import type { AccessibilityActionEvent, ViewProps } from "react-native";
 import type { Message } from "../types/chat";
 import { useTypography } from "../ui/hooks/useTypography";
 import { useImessagePalette } from "../ui/theme/imessagePalette";
+import type { IMessagePalette } from "../ui/theme/imessagePalette";
 import {
   LiquidGlassSpacing,
   getCornerRadius,
@@ -20,7 +21,6 @@ import type {
   NativeMenuAction,
   NativeMenuActionEvent,
 } from "./platform/NativeMenu";
-import { useResolvedColorScheme } from "../ui/theme/resolvedColorScheme";
 
 // Platform-specific monospace font for code rendering
 const MONOSPACE_FONT = Platform.select({
@@ -98,16 +98,74 @@ interface MessageBubbleProps {
   maxWidth: number;
 }
 
+// SF Symbols for the iOS native menu; the React Native menu on Android and web
+// shows titles only.
+const COPY_IMAGE = Platform.select({ ios: "doc.on.doc" as const });
+const SHARE_IMAGE = Platform.select({ ios: "square.and.arrow.up" as const });
+
+function useMessageActions(message: Message, visibleText: string) {
+  const { t } = useTranslation();
+  const locale = useLocale();
+  const copyLabel = t("screen.chat.messageActions.copy");
+  const shareLabel = t("screen.chat.messageActions.share");
+
+  const run = async (actionKey: string) => {
+    if (actionKey === "copy") {
+      void HapticFeedback.light();
+      await ClipboardService.copy(visibleText);
+    } else if (actionKey === "share") {
+      void HapticFeedback.light();
+      await ShareService.shareMessage(visibleText, message.timestamp, locale);
+    }
+  };
+
+  const menuActions: NativeMenuAction[] = [
+    {
+      id: "copy",
+      title: copyLabel,
+      ...(COPY_IMAGE ? { image: COPY_IMAGE } : {}),
+    },
+    {
+      id: "share",
+      title: shareLabel,
+      ...(SHARE_IMAGE ? { image: SHARE_IMAGE } : {}),
+    },
+  ];
+
+  return {
+    menuActions,
+    accessibilityActions: [
+      { name: "copy", label: copyLabel },
+      { name: "share", label: shareLabel },
+    ],
+    onMenuPress: (event: NativeMenuActionEvent) => run(event.nativeEvent.event),
+    onAccessibilityAction: (event: AccessibilityActionEvent) => {
+      void run(event.nativeEvent.actionName);
+    },
+  };
+}
+
+// iOS 26 HIG: bubbles are content, not controls, so they use solid fills like
+// iMessage (blue for the user, gray for the assistant), never Liquid Glass.
+function getBubbleColors(palette: IMessagePalette, message: Message) {
+  if (message.status === "error") {
+    return {
+      background: palette.destructive,
+      text: palette.bubbleTextOnBlue,
+    };
+  }
+  return message.role === "user"
+    ? { background: palette.userBubble, text: palette.bubbleTextOnBlue }
+    : { background: palette.assistantBubble, text: palette.bubbleTextOnGray };
+}
+
 function MessageBubbleComponent({
   message,
   maxWidth: bubbleMaxWidth,
 }: MessageBubbleProps) {
-  const colorScheme = useResolvedColorScheme();
-  const isDark = colorScheme === "dark";
   const typography = useTypography();
   const palette = useImessagePalette();
   const { t } = useTranslation();
-  const locale = useLocale();
 
   const isUser = message.role === "user";
   const isLoading = message.status === "sending";
@@ -119,136 +177,59 @@ function MessageBubbleComponent({
     : message.content;
   const exposesInteractiveMarkdown =
     !isUser && !hasError && MARKDOWN_LINK_PATTERN.test(message.content);
-  const messageCornerRadius = getCornerRadius("message");
-
-  const runMessageAction = async (actionKey: string) => {
-    switch (actionKey) {
-      case "copy":
-        void HapticFeedback.light();
-        await ClipboardService.copy(visibleText);
-        break;
-
-      case "share":
-        void HapticFeedback.light();
-        await ShareService.shareMessage(visibleText, message.timestamp, locale);
-        break;
-
-      default:
-        // Unknown action, silently ignore
-        break;
-    }
-  };
-
-  const handleMenuPress = async (event: NativeMenuActionEvent) => {
-    await runMessageAction(event.nativeEvent.event);
-  };
-
-  const handleAccessibilityAction = (event: AccessibilityActionEvent) => {
-    void runMessageAction(event.nativeEvent.actionName);
-  };
-
-  // iOS 26 HIG: Message bubbles are CONTENT, not controls
-  // Use simple solid backgrounds (standard materials), NOT Liquid Glass
-  // Real iMessage uses solid colors: blue for user, gray for assistant
-  const bubbleStyles = [
-    styles.bubbleBase,
-    {
-      maxWidth: bubbleMaxWidth,
-      backgroundColor: hasError
-        ? palette.destructive
-        : isUser
-          ? palette.userBubble
-          : palette.assistantBubble,
-    },
-    {
-      // iMessage-style tail: small corner radius on message origin side
-      borderBottomRightRadius: isUser ? 6 : messageCornerRadius,
-      borderBottomLeftRadius: isUser ? messageCornerRadius : 6,
-    },
-  ];
-
-  // Text color: AA text on blue/red, dark/light on gray depending on mode.
-  const textColor =
-    isUser || hasError ? palette.bubbleTextOnBlue : palette.bubbleTextOnGray;
-
-  const textStyles = [
-    styles.text,
-    {
-      color: textColor,
-    },
-  ];
+  const actions = useMessageActions(message, visibleText);
+  const colors = getBubbleColors(palette, message);
 
   const markdownStyles = getMarkdownStyles(
-    isDark,
-    textColor,
+    palette.isDark,
+    colors.text,
     palette.warning,
-    isDark ? palette.solid : palette.surface,
+    palette.isDark ? palette.solid : palette.surface,
     typography.body.fontSize,
     typography.body.lineHeight,
     typography.body.letterSpacing,
     typography.footnote.fontSize,
   );
 
-  // SF Symbols for the iOS native menu; the React Native menu on Android and
-  // web shows titles only.
-  const copyImage = Platform.select({
-    ios: "doc.on.doc",
-  }) as NativeMenuAction["image"];
-  const shareImage = Platform.select({
-    ios: "square.and.arrow.up",
-  }) as NativeMenuAction["image"];
-  const menuActions: NativeMenuAction[] = [
-    {
-      id: "copy",
-      title: t("screen.chat.messageActions.copy"),
-      ...(copyImage ? { image: copyImage } : {}),
-    },
-    {
-      id: "share",
-      title: t("screen.chat.messageActions.share"),
-      ...(shareImage ? { image: shareImage } : {}),
-    },
-  ];
-  const messageAccessibilityActions = isLoading
-    ? undefined
-    : [
-        { name: "copy", label: t("screen.chat.messageActions.copy") },
-        { name: "share", label: t("screen.chat.messageActions.share") },
-      ];
-
-  const messageContentProps = {
-    message,
-    textColor,
-    textStyles,
-    markdownStyles,
-    palette,
-    typography,
-  };
+  // Links inside the reply must stay reachable one by one, so such a bubble is
+  // not collapsed into a single accessibility element.
+  const accessibilityProps: ViewProps = exposesInteractiveMarkdown
+    ? { accessible: false }
+    : {
+        accessible: true,
+        accessibilityRole: "text",
+        accessibilityLabel: t(
+          isUser
+            ? "screen.chat.accessibility.userMessage"
+            : "screen.chat.accessibility.assistantMessage",
+          { content: visibleText.replace(/[`*_~]/g, "") },
+        ),
+        ...(isLoading
+          ? { accessibilityHint: t("screen.chat.accessibility.loadingHint") }
+          : {
+              accessibilityHint: t("screen.chat.accessibility.menuHint"),
+              accessibilityActions: actions.accessibilityActions,
+              onAccessibilityAction: actions.onAccessibilityAction,
+            }),
+      };
 
   const content = (
     <View
-      style={bubbleStyles}
-      accessible={!exposesInteractiveMarkdown}
-      {...(!exposesInteractiveMarkdown
-        ? {
-            accessibilityRole: "text" as const,
-            accessibilityLabel: t(
-              isUser
-                ? "screen.chat.accessibility.userMessage"
-                : "screen.chat.accessibility.assistantMessage",
-              { content: visibleText.replace(/[`*_~]/g, "") },
-            ),
-            accessibilityHint: isLoading
-              ? t("screen.chat.accessibility.loadingHint")
-              : t("screen.chat.accessibility.menuHint"),
-            accessibilityActions: messageAccessibilityActions,
-            onAccessibilityAction: isLoading
-              ? undefined
-              : handleAccessibilityAction,
-          }
-        : {})}
+      style={[
+        styles.bubbleBase,
+        isUser ? styles.userTail : styles.assistantTail,
+        { maxWidth: bubbleMaxWidth, backgroundColor: colors.background },
+      ]}
+      {...accessibilityProps}
     >
-      <MessageContent {...messageContentProps} />
+      <MessageContent
+        message={message}
+        textColor={colors.text}
+        textStyles={{ color: colors.text }}
+        markdownStyles={markdownStyles}
+        palette={palette}
+        typography={typography}
+      />
     </View>
   );
 
@@ -260,16 +241,16 @@ function MessageBubbleComponent({
         isUser ? styles.userContainer : styles.assistantContainer,
       ]}
     >
-      {!isLoading ? (
+      {isLoading ? (
+        content
+      ) : (
         <NativeMenu
-          onPressAction={handleMenuPress}
-          actions={menuActions}
+          onPressAction={actions.onMenuPress}
+          actions={actions.menuActions}
           shouldOpenOnLongPress={true}
         >
           {content}
         </NativeMenu>
-      ) : (
-        content
       )}
     </View>
   );
@@ -300,7 +281,11 @@ const styles = StyleSheet.create({
     borderRadius: getCornerRadius("message"),
     minWidth: 60,
   },
-  text: {
-    // Typography and color applied inline from palette
+  // iMessage-style tail: a small corner radius on the sender's side.
+  userTail: {
+    borderBottomRightRadius: 6,
+  },
+  assistantTail: {
+    borderBottomLeftRadius: 6,
   },
 });

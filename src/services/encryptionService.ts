@@ -9,7 +9,6 @@ import {
   STORAGE_CONSTANTS,
 } from "../constants/appConstants";
 import { devWarn } from "../utils/devLog";
-import type { KeyLoadFlightState } from "../machines/encryptionKeyMachine";
 
 // SecureStore keys must be alphanumeric plus ., -, _ (no @ or /)
 const KEY_STORAGE_KEY = "dnschat.encryption_key";
@@ -62,7 +61,14 @@ export class EncryptionPayloadCorruptionError extends Error {
 }
 
 let cachedKey: Uint8Array | null = null;
-const keyLoadFlights: KeyLoadFlightState = {
+// Concurrent callers share one read flight, so key protection never interleaves
+// with itself. Creation has its own flight: a reader never receives a new key,
+// and a writer never inherits a reader's missing-key error. Modeled in
+// specs/tla/EncryptionKeyProtection.tla.
+const keyLoadFlights: {
+  readProtectInFlight: Promise<string | null> | null;
+  createKeyInFlight: Promise<Uint8Array> | null;
+} = {
   readProtectInFlight: null,
   createKeyInFlight: null,
 };

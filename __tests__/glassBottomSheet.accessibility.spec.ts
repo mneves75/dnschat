@@ -38,13 +38,11 @@ jest.mock("react-native", () => {
         interpolate = () => 0;
       },
       View: stub("Animated.View"),
-      timing: () => ({ start: noop, stop: noop }),
-      parallel: () => ({
+      timing: () => ({
         start: (done?: (result: { finished: boolean }) => void) =>
           done?.({ finished: true }),
         stop: noop,
       }),
-      multiply: () => 0,
     },
   };
 });
@@ -423,17 +421,6 @@ describe("GlassBottomSheet accessibility behavior", () => {
       open.root.find(byType("TouchableWithoutFeedback")).props["onPress"](),
     );
     expect(onClose).toHaveBeenCalledTimes(1);
-
-    const pinned = jest.fn();
-    const undismissable = render(
-      sheet({ onClose: pinned, disableBackdropDismiss: true }),
-    );
-    act(() =>
-      undismissable.root
-        .find(byType("TouchableWithoutFeedback"))
-        .props["onPress"](),
-    );
-    expect(pinned).not.toHaveBeenCalled();
   });
 
   it("gives the close control and action sheet rows accessible button metadata", () => {

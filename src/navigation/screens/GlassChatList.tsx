@@ -50,23 +50,17 @@ import { ShareService } from "../../services/ShareService";
 import { useSettings } from "../../context/SettingsContext";
 import type { Chat, ChatError } from "../../types/chat";
 import { chatErrorMessageKey } from "../../utils/chatErrors";
+import { displayChatTitle } from "../../utils/chatTitle";
 import { Toast } from "../../components/ui/Toast";
 import { appAlert } from "../../utils/appAlert";
 
 // ==================================================================================
-// CONSTANTS
-// ==================================================================================
-
-/**
- * Title persisted for a chat the user has not named. StorageService and the
- * auto-title logic both match on this exact English string, so it is a storage
- * sentinel rather than display copy — it must be translated at render time.
- */
-const UNTITLED_CHAT_SENTINEL = "New Chat";
-
-// ==================================================================================
 // TYPES
 // ==================================================================================
+
+// Replies can reach 16k characters. Layout truncates to one line, so only a
+// short prefix is worth measuring.
+const MAX_PREVIEW_CHARS = 240;
 
 interface ChatItemProps {
   chat: Chat;
@@ -105,13 +99,7 @@ const GlassChatItem: React.FC<ChatItemProps> = ({
       ? t("screen.chat.errorMessage")
       : (lastMessage?.content ?? "");
   const messageCount = chat.messages.length;
-  // Untitled chats are persisted with the English sentinel "New Chat" (storage
-  // and title-generation both match on it), so translate at render time rather
-  // than showing a pt-BR user an English title.
-  const displayTitle =
-    chat.title === UNTITLED_CHAT_SENTINEL
-      ? t("screen.glassChatList.untitledChat")
-      : chat.title;
+  const displayTitle = displayChatTitle(chat.title, t);
   const timeAgo = formatDistanceToNow(chat.createdAt, {
     addSuffix: true,
     locale: getDateFnsLocale(locale),
@@ -192,6 +180,7 @@ const GlassChatItem: React.FC<ChatItemProps> = ({
               typography.headline,
               { color: palette.textPrimary },
             ]}
+            numberOfLines={1}
           >
             {displayTitle}
           </Text>
@@ -203,10 +192,9 @@ const GlassChatItem: React.FC<ChatItemProps> = ({
                 typography.subheadline,
                 { color: palette.textSecondary },
               ]}
+              numberOfLines={1}
             >
-              {previewText.length > 60
-                ? `${previewText.substring(0, 60)}…`
-                : previewText}
+              {previewText.slice(0, MAX_PREVIEW_CHARS)}
             </Text>
           )}
 
@@ -540,7 +528,9 @@ export function GlassChatList() {
   const handleDeleteChat = (chatId: string, chatTitle: string) => {
     appAlert(
       t("screen.glassChatList.alerts.deleteTitle"),
-      t("screen.glassChatList.alerts.deleteMessage", { title: chatTitle }),
+      t("screen.glassChatList.alerts.deleteMessage", {
+        title: displayChatTitle(chatTitle, t),
+      }),
       [
         { text: t("common.cancel"), style: "cancel" },
         {
@@ -599,7 +589,7 @@ export function GlassChatList() {
       <GlassActionSheet
         visible={chatActionSheet.visible}
         onClose={chatActionSheet.hide}
-        title={selectedChat?.title ?? ""}
+        title={selectedChat ? displayChatTitle(selectedChat.title, t) : ""}
         message={t("screen.glassChatList.actionSheet.message")}
         actions={
           selectedChat
@@ -702,9 +692,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: "600",
   },
-  newChatIcon: {
-    fontSize: 16,
-  },
   chatsList: {
     gap: 0,
   },
@@ -713,9 +700,6 @@ const styles = StyleSheet.create({
   },
   chatItemContainer: {
     padding: 16,
-  },
-  chatItemPressed: {
-    transform: [{ scale: 0.98 }],
   },
   chatItemContent: {
     flexDirection: "row",
@@ -751,7 +735,9 @@ const styles = StyleSheet.create({
   },
   messageBadgeText: {
     fontSize: 11,
+    lineHeight: 14,
     fontWeight: "500",
+    fontVariant: ["tabular-nums"],
   },
   chatActions: {
     marginLeft: 12,

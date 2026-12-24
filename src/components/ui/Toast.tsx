@@ -314,7 +314,7 @@ export function Toast({
         opacity.set(1);
       } else {
         // Slide in
-        translateY.set(withSpring(0, SpringConfig.bouncy));
+        translateY.set(withSpring(0, SpringConfig.stiff));
         opacity.set(withTiming(1, TimingConfig.quick));
       }
 

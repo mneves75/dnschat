@@ -75,7 +75,6 @@ describe("SkeletonMessage responsive width", () => {
     );
 
     const flattened = StyleSheet.flatten(container.props["style"]);
-    expect(flattened.maxWidth).toBe(SENTINEL_MAX_WIDTH);
-    expect(flattened.maxWidth).not.toBe("75%");
+    expect(flattened.width).toBe(SENTINEL_MAX_WIDTH);
   });
 });

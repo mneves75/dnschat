@@ -10,6 +10,7 @@ import {
   isEncryptedPayload,
 } from "./encryptionService";
 import { STORAGE_CONSTANTS } from "../constants/appConstants";
+import { UNTITLED_CHAT_TITLE } from "../utils/chatTitle";
 import { shouldCommitQuarantineBackup } from "../machines/storageQueueMachine";
 
 const CHATS_KEY = STORAGE_CONSTANTS.CHATS_KEY;
@@ -329,7 +330,7 @@ export class StorageService {
               `Chat "${chatId}" has invalid title`,
             );
           }
-          chat["title"] = normalizeChatTitle(title, "New Chat");
+          chat["title"] = normalizeChatTitle(title, UNTITLED_CHAT_TITLE);
           if (
             !(chat["createdAt"] instanceof Date) ||
             !(chat["updatedAt"] instanceof Date)
@@ -582,7 +583,7 @@ export class StorageService {
     return this.mutateChats("createChat", (chats) => {
       const newChat: Chat = {
         id: Crypto.randomUUID(),
-        title: normalizeChatTitle(title, "New Chat"),
+        title: normalizeChatTitle(title, UNTITLED_CHAT_TITLE),
         createdAt: new Date(),
         updatedAt: new Date(),
         messages: [],

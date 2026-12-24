@@ -12,13 +12,6 @@ export const SpringConfig = {
     overshootClamping: false,
   } as WithSpringConfig,
 
-  bouncy: {
-    damping: 12,
-    stiffness: 180,
-    mass: 1,
-    overshootClamping: false,
-  } as WithSpringConfig,
-
   stiff: {
     damping: 20,
     stiffness: 200,

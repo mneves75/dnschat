@@ -34,7 +34,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "typecheck:dns-native": "pnpm --filter @dnschat/dns-native run typecheck",
     "typecheck:video": "pnpm --filter @dnschat/video run typecheck",
-    "test": "jest --runInBand",
+    "test": "jest --maxWorkers=50%",
     "test:native": "pnpm --filter @dnschat/dns-native run test --runInBand",
     "test:android": "jest --runInBand --testPathPattern=androidStartupDiagnostics",
     "verify:android": "node scripts/verify-android-setup.js",

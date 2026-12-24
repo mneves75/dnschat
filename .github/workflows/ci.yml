@@ -14,22 +14,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  static:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # Before setup-node: its pnpm cache asks pnpm for the store path.
+      - name: Enable Corepack
+        run: corepack enable
+
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-
-      - name: Enable Corepack
-        run: corepack enable
+          cache: pnpm
 
       - name: Install
         run: corepack pnpm install --frozen-lockfile
@@ -61,6 +63,27 @@ jobs:
       - name: Lint
         run: pnpm run lint
 
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: corepack pnpm install --frozen-lockfile
+
       - name: Test
         run: pnpm run test --bail
 
@@ -75,13 +98,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Enable Corepack
+        run: corepack enable
+
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-
-      - name: Enable Corepack
-        run: corepack enable
+          cache: pnpm
 
       - name: Install
         run: corepack pnpm install --frozen-lockfile
@@ -101,10 +125,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Enable Corepack
+        run: corepack enable
+
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+          cache: pnpm
 
       # The dns-native suite compiles and runs DNSResolver.java through javac in
       # DNSResolverJvm.test.ts, so this job needs a pinned JDK exactly like the
@@ -114,9 +142,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Enable Corepack
-        run: corepack enable
 
       - name: Install
         run: corepack pnpm install --frozen-lockfile
@@ -142,13 +167,14 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Enable Corepack
+        run: corepack enable
+
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-
-      - name: Enable Corepack
-        run: corepack enable
+          cache: pnpm
 
       - name: Install dependencies
         run: corepack pnpm install --frozen-lockfile
@@ -178,15 +204,16 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
-      # Debug build verifies the build configuration works
+      # Debug only proves the build type configures and compiles, so one ABI is
+      # enough; the release build below compiles every ABI that ships.
       - name: Gradle assembleDebug
         working-directory: android
-        run: ./gradlew :app:assembleDebug --no-daemon --warning-mode=summary
+        run: ./gradlew :app:assembleDebug --build-cache -PreactNativeArchitectures=x86_64 --warning-mode=summary
 
       # Release build verifies signing config (produces unsigned APK without creds)
       - name: Gradle assembleRelease
         working-directory: android
-        run: ./gradlew :app:assembleRelease --no-daemon --warning-mode=summary
+        run: ./gradlew :app:assembleRelease --build-cache --warning-mode=summary
 
       - name: Verify Android 16KB page-size alignment
         run: pnpm run verify:android-16kb
@@ -200,13 +227,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Enable Corepack
+        run: corepack enable
+
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-
-      - name: Enable Corepack
-        run: corepack enable
+          cache: pnpm
 
       - name: Install
         run: corepack pnpm install --frozen-lockfile

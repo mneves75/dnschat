@@ -24,9 +24,7 @@ import { useTranslation } from "../../i18n";
 import { LOCALE_LABEL_KEYS } from "../../i18n/localeMeta";
 import { DEFAULT_DNS_SERVER } from "../../context/settingsStorage";
 import { DNSLogService } from "../../services/dnsLogService";
-import { DNSService } from "../../services/dnsService";
 import { useImessagePalette } from "../../ui/theme/imessagePalette";
-import { getMinimumTouchTarget } from "../../ui/theme/liquidGlassSpacing";
 import { useScreenEntrance } from "../../ui/hooks/useScreenEntrance";
 import { appAlert } from "../../utils/appAlert";
 
@@ -37,20 +35,15 @@ import {
   GlassActionSheet,
   useGlassBottomSheet,
 } from "../../components/glass/GlassBottomSheet";
-import { useTransportTestThrottle } from "../../ui/hooks/useTransportTestThrottle";
 import { HapticFeedback, persistHapticsPreference } from "../../utils/haptics";
-import { devLog, devWarn } from "../../utils/devLog";
+import { devWarn } from "../../utils/devLog";
 import { getAppVersionInfo } from "../../utils/appVersion";
 import { openExternalLink } from "../../utils/externalLinks";
 import { PressableRipple } from "../../components/PressableRipple";
 import { CheckmarkIcon } from "../../components/icons/CheckmarkIcon";
 import { Toast } from "../../components/ui/Toast";
+import { TransportTestSection } from "./TransportTestSection";
 
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  if (typeof error === "string") return error;
-  return String(error);
-};
 const ABOUT_FEATURE_KEYS = [
   "line1",
   "line2",
@@ -59,9 +52,100 @@ const ABOUT_FEATURE_KEYS = [
   "line5",
 ] as const;
 
-// ==================================================================================
-// GLASS SETTINGS SCREEN COMPONENT
-// ==================================================================================
+const THEME_PREFERENCES = ["system", "light", "dark"] as const;
+
+function SettingSwitch({
+  testID,
+  title,
+  subtitle,
+  value,
+  onValueChange,
+}: {
+  testID: string;
+  title: string;
+  subtitle: string;
+  value: boolean;
+  onValueChange: (value: boolean) => Promise<void>;
+}) {
+  const palette = useImessagePalette();
+  const androidThumb = value ? "#FFFFFF" : palette.textTertiary;
+
+  return (
+    <Form.Item
+      testID={testID}
+      title={title}
+      subtitle={subtitle}
+      rightContent={
+        <Switch
+          testID={`${testID}-switch`}
+          value={value}
+          onValueChange={onValueChange}
+          accessibilityLabel={title}
+          accessibilityHint={subtitle}
+          trackColor={{
+            false: palette.textTertiary,
+            true: palette.userBubble,
+          }}
+          thumbColor={Platform.OS === "android" ? androidThumb : undefined}
+        />
+      }
+    />
+  );
+}
+
+function SheetOption({
+  testID,
+  title,
+  description,
+  accessibilityHint,
+  selected,
+  onPress,
+}: {
+  testID: string;
+  title: string;
+  description?: string;
+  accessibilityHint: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const palette = useImessagePalette();
+
+  return (
+    <PressableRipple
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ selected }}
+      pressedOpacity={0.82}
+      style={[
+        styles.option,
+        {
+          backgroundColor: selected
+            ? `${palette.userBubble}1A`
+            : palette.highlight,
+        },
+      ]}
+    >
+      <View style={styles.optionContent}>
+        <View style={styles.optionText}>
+          <Text style={[styles.optionTitle, { color: palette.textPrimary }]}>
+            {title}
+          </Text>
+          {Boolean(description) && (
+            <Text
+              style={[styles.optionSubtitle, { color: palette.textSecondary }]}
+            >
+              {description}
+            </Text>
+          )}
+        </View>
+        {selected && <CheckmarkIcon size={18} color={palette.userBubble} />}
+      </View>
+    </PressableRipple>
+  );
+}
 
 export function GlassSettings() {
   const {
@@ -84,9 +168,6 @@ export function GlassSettings() {
   const { t } = useTranslation();
   const { resetOnboarding } = useOnboarding();
   const palette = useImessagePalette();
-  // Honour platform minimum touch targets (44pt iOS / 48dp Android) instead of
-  // hardcoding 44, matching ChatInput/Chat.
-  const minimumTouchTarget = getMinimumTouchTarget();
   const { animatedStyle } = useScreenEntrance();
 
   // Bottom sheet states
@@ -95,39 +176,20 @@ export function GlassSettings() {
   const supportSheet = useGlassBottomSheet();
   const themeSheet = useGlassBottomSheet();
 
-  const themeOptions: {
-    value: "system" | "light" | "dark";
-    title: string;
-    hint: string;
-  }[] = [
-    {
-      value: "system",
-      title: t("screen.settings.sections.appearance.options.system"),
-      hint: t("screen.settings.sections.appearance.optionHint", {
-        theme: t("screen.settings.sections.appearance.options.system"),
-      }),
-    },
-    {
-      value: "light",
-      title: t("screen.settings.sections.appearance.options.light"),
-      hint: t("screen.settings.sections.appearance.optionHint", {
-        theme: t("screen.settings.sections.appearance.options.light"),
-      }),
-    },
-    {
-      value: "dark",
-      title: t("screen.settings.sections.appearance.options.dark"),
-      hint: t("screen.settings.sections.appearance.optionHint", {
-        theme: t("screen.settings.sections.appearance.options.dark"),
-      }),
-    },
-  ];
-  const currentThemeTitle =
-    themeOptions.find((option) => option.value === themePreference)?.title ??
-    themeOptions[0]?.title ??
-    t("screen.settings.sections.appearance.options.system");
+  const reportSaveError = (setting: string, error: unknown) => {
+    devWarn(`[GlassSettings] Failed to update ${setting}`, error);
+    appAlert(
+      t("screen.settings.alerts.saveErrorTitle"),
+      t("screen.settings.alerts.saveErrorMessage"),
+    );
+  };
 
-  const handleSelectTheme = async (preference: "system" | "light" | "dark") => {
+  const themeTitle = (preference: (typeof THEME_PREFERENCES)[number]) =>
+    t(`screen.settings.sections.appearance.options.${preference}` as const);
+
+  const handleSelectTheme = async (
+    preference: (typeof THEME_PREFERENCES)[number],
+  ) => {
     try {
       await updateThemePreference(preference);
       themeSheet.hide();
@@ -135,11 +197,7 @@ export function GlassSettings() {
         HapticFeedback.light();
       }
     } catch (error) {
-      devWarn("[GlassSettings] Failed to update theme preference", error);
-      appAlert(
-        t("screen.settings.alerts.saveErrorTitle"),
-        t("screen.settings.alerts.saveErrorMessage"),
-      );
+      reportSaveError("theme preference", error);
     }
   };
 
@@ -191,11 +249,6 @@ export function GlassSettings() {
       };
     }),
   ];
-  const transportLabelMap = {
-    native: t("screen.settings.sections.transportTest.transports.native"),
-    udp: t("screen.settings.sections.transportTest.transports.udp"),
-    tcp: t("screen.settings.sections.transportTest.transports.tcp"),
-  };
   const appVersion: string = getAppVersionInfo().displayVersion;
 
   // Action handlers
@@ -209,11 +262,7 @@ export function GlassSettings() {
         HapticFeedback.medium();
       }
     } catch (error) {
-      devWarn("[GlassSettings] Failed to update DNS server", error);
-      appAlert(
-        t("screen.settings.alerts.saveErrorTitle"),
-        t("screen.settings.alerts.saveErrorMessage"),
-      );
+      reportSaveError("DNS server", error);
     }
   };
 
@@ -278,11 +327,7 @@ export function GlassSettings() {
                 t("screen.settings.alerts.onboardingResetMessage"),
               );
             } catch (error) {
-              devWarn("[GlassSettings] Failed to reset onboarding", error);
-              appAlert(
-                t("screen.settings.alerts.saveErrorTitle"),
-                t("screen.settings.alerts.saveErrorMessage"),
-              );
+              reportSaveError("onboarding", error);
             }
           },
         },
@@ -290,13 +335,6 @@ export function GlassSettings() {
     );
   };
 
-  // Transport test state
-  const [testMessage] = React.useState("ping");
-  const [testRunning, setTestRunning] = React.useState(false);
-  const [lastTestResult, setLastTestResult] = React.useState<string | null>(
-    null,
-  );
-  const [lastTestError, setLastTestError] = React.useState<string | null>(null);
   const [clearingData, setClearingData] = React.useState(false);
   // Success feedback surfaces as a non-blocking toast (HIG: Alerts are for
   // critical decisions, not success confirmations). The confirmation prompts
@@ -309,23 +347,11 @@ export function GlassSettings() {
     setSuccessToast({ title, message });
   };
 
-  // Shared throttle keeps diagnostics aligned with docs/SETTINGS.md guidance.
-  const {
-    checkChainAvailability,
-    checkForcedAvailability,
-    registerChainRun,
-    registerForcedRun,
-  } = useTransportTestThrottle();
-
   const handleToggleMockDNS = async (value: boolean) => {
     try {
       await updateEnableMockDNS(value);
-    } catch (e) {
-      devLog("Failed to save Mock DNS preference", e);
-      appAlert(
-        t("screen.settings.alerts.saveErrorTitle"),
-        t("screen.settings.alerts.saveErrorMessage"),
-      );
+    } catch (error) {
+      reportSaveError("mock DNS", error);
     }
   };
 
@@ -333,11 +359,7 @@ export function GlassSettings() {
     try {
       await updateLocale(nextLocale);
     } catch (error) {
-      devLog("Failed to update locale", error);
-      appAlert(
-        t("screen.settings.alerts.saveErrorTitle"),
-        t("screen.settings.alerts.saveErrorMessage"),
-      );
+      reportSaveError("locale", error);
     }
   };
 
@@ -347,56 +369,6 @@ export function GlassSettings() {
       updateEnableHaptics,
       logLabel: "Glass enable haptics",
     });
-  };
-
-  const handleTestSelectedPreference = async () => {
-    if (testRunning) return;
-    const throttleMessageKey = checkChainAvailability();
-    if (throttleMessageKey) {
-      setLastTestError(t(throttleMessageKey));
-      return;
-    }
-
-    registerChainRun();
-    setTestRunning(true);
-    setLastTestResult(null);
-    setLastTestError(null);
-    try {
-      const response = await DNSService.queryLLM(
-        testMessage,
-        dnsServer,
-        enableMockDNS,
-      );
-      setLastTestResult(response);
-    } catch (e: unknown) {
-      setLastTestError(getErrorMessage(e));
-    }
-    setTestRunning(false);
-  };
-
-  const handleForceTransport = async (transport: "native" | "udp" | "tcp") => {
-    if (testRunning) return;
-    const throttleMessageKey = checkForcedAvailability(transport);
-    if (throttleMessageKey) {
-      setLastTestError(t(throttleMessageKey));
-      return;
-    }
-
-    registerForcedRun(transport);
-    setTestRunning(true);
-    setLastTestResult(null);
-    setLastTestError(null);
-    try {
-      const response = await DNSService.testTransport(
-        testMessage,
-        transport,
-        dnsServer,
-      );
-      setLastTestResult(response);
-    } catch (e: unknown) {
-      setLastTestError(getErrorMessage(e));
-    }
-    setTestRunning(false);
   };
 
   const handleClearData = () => {
@@ -463,38 +435,16 @@ export function GlassSettings() {
               showChevron
             />
 
-            <Form.Item
+            <SettingSwitch
               testID="settings-mock-dns"
               title={t("screen.glassSettings.sections.dnsConfig.mockTitle")}
               subtitle={t(
                 "screen.glassSettings.sections.dnsConfig.mockSubtitle",
               )}
-              rightContent={
-                <Switch
-                  testID="settings-mock-dns-switch"
-                  value={enableMockDNS}
-                  onValueChange={handleToggleMockDNS}
-                  accessibilityLabel={t(
-                    "screen.glassSettings.sections.dnsConfig.mockTitle",
-                  )}
-                  accessibilityHint={t(
-                    "screen.glassSettings.sections.dnsConfig.mockSubtitle",
-                  )}
-                  trackColor={{
-                    false: palette.textTertiary,
-                    true: palette.userBubble,
-                  }}
-                  thumbColor={
-                    Platform.OS === "android"
-                      ? enableMockDNS
-                        ? "#FFFFFF"
-                        : palette.textTertiary
-                      : undefined
-                  }
-                />
-              }
+              value={enableMockDNS}
+              onValueChange={handleToggleMockDNS}
             />
-            <Form.Item
+            <SettingSwitch
               testID="settings-haptics"
               title={t(
                 "screen.settings.sections.appBehavior.enableHaptics.label",
@@ -502,30 +452,8 @@ export function GlassSettings() {
               subtitle={t(
                 "screen.settings.sections.appBehavior.enableHaptics.description",
               )}
-              rightContent={
-                <Switch
-                  testID="settings-haptics-switch"
-                  value={enableHaptics}
-                  onValueChange={handleToggleHaptics}
-                  accessibilityLabel={t(
-                    "screen.settings.sections.appBehavior.enableHaptics.label",
-                  )}
-                  accessibilityHint={t(
-                    "screen.settings.sections.appBehavior.enableHaptics.description",
-                  )}
-                  trackColor={{
-                    false: palette.textTertiary,
-                    true: palette.userBubble,
-                  }}
-                  thumbColor={
-                    Platform.OS === "android"
-                      ? enableHaptics
-                        ? "#FFFFFF"
-                        : palette.textTertiary
-                      : undefined
-                  }
-                />
-              }
+              value={enableHaptics}
+              onValueChange={handleToggleHaptics}
             />
           </Form.Section>
 
@@ -536,7 +464,7 @@ export function GlassSettings() {
             <Form.Item
               testID="settings-theme"
               title={t("screen.settings.sections.appearance.themeLabel")}
-              subtitle={currentThemeTitle}
+              subtitle={themeTitle(themePreference)}
               onPress={themeSheet.show}
               accessibilityHint={t(
                 "screen.settings.sections.appearance.themeHint",
@@ -569,141 +497,7 @@ export function GlassSettings() {
             ))}
           </Form.Section>
 
-          {/* Transport Test */}
-          <Form.Section
-            title={t("screen.settings.sections.transportTest.title")}
-            footer={t("screen.settings.sections.transportTest.description")}
-          >
-            <Form.Item
-              title={t("screen.settings.sections.transportTest.messageLabel")}
-              subtitle={testMessage}
-              rightContent={
-                <Text
-                  style={[styles.valueText, { color: palette.textSecondary }]}
-                >
-                  {testMessage}
-                </Text>
-              }
-            />
-            <LiquidGlassWrapper
-              variant="interactive"
-              shape="capsule"
-              style={{ marginVertical: 8, alignItems: "center", padding: 10 }}
-            >
-              <PressableRipple
-                testID="settings-transport-test"
-                onPress={handleTestSelectedPreference}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  testRunning
-                    ? t("screen.settings.sections.transportTest.testingButton")
-                    : t("screen.settings.sections.transportTest.testButton")
-                }
-                accessibilityHint={t(
-                  "screen.settings.sections.transportTest.testHint",
-                )}
-                accessibilityState={{ busy: testRunning }}
-                style={[
-                  styles.transportTestButton,
-                  {
-                    minHeight: minimumTouchTarget,
-                    minWidth: minimumTouchTarget,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.transportTestButtonText,
-                    { color: palette.bubbleTextOnBlue },
-                  ]}
-                >
-                  {testRunning
-                    ? t("screen.settings.sections.transportTest.testingButton")
-                    : t("screen.settings.sections.transportTest.testButton")}
-                </Text>
-              </PressableRipple>
-            </LiquidGlassWrapper>
-            <View
-              style={{ flexDirection: "row", justifyContent: "space-around" }}
-            >
-              {(["native", "udp", "tcp"] as const).map((transportKey) => (
-                <LiquidGlassWrapper
-                  key={transportKey}
-                  variant="interactive"
-                  shape="capsule"
-                  style={{ paddingHorizontal: 12, paddingVertical: 6 }}
-                >
-                  <PressableRipple
-                    testID={`settings-force-${transportKey}`}
-                    onPress={() => handleForceTransport(transportKey)}
-                    accessibilityRole="button"
-                    accessibilityLabel={t(
-                      "screen.settings.sections.transportTest.forceAccessibilityLabel",
-                      { transport: transportLabelMap[transportKey] },
-                    )}
-                    accessibilityHint={t(
-                      "screen.settings.sections.transportTest.forceHint",
-                      {
-                        transport: transportLabelMap[transportKey],
-                      },
-                    )}
-                    style={[
-                      styles.transportForceButton,
-                      {
-                        minHeight: minimumTouchTarget,
-                        minWidth: minimumTouchTarget,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.transportForceButtonText,
-                        { color: palette.bubbleTextOnBlue },
-                      ]}
-                    >
-                      {transportLabelMap[transportKey]}
-                    </Text>
-                  </PressableRipple>
-                </LiquidGlassWrapper>
-              ))}
-            </View>
-
-            {lastTestResult && (
-              <View
-                style={[
-                  styles.aboutCard,
-                  { backgroundColor: palette.highlight },
-                ]}
-                accessibilityLiveRegion="polite"
-              >
-                <Text
-                  style={[styles.aboutText, { color: palette.textPrimary }]}
-                >
-                  {t("screen.glassSettings.results.label", {
-                    value: lastTestResult,
-                  })}
-                </Text>
-              </View>
-            )}
-            {lastTestError && (
-              <View
-                style={[
-                  styles.aboutCard,
-                  { backgroundColor: palette.highlight },
-                ]}
-                accessibilityRole="alert"
-                accessibilityLiveRegion="assertive"
-              >
-                <Text
-                  style={[styles.aboutText, { color: palette.textPrimary }]}
-                >
-                  {t("screen.glassSettings.results.error", {
-                    value: lastTestError,
-                  })}
-                </Text>
-              </View>
-            )}
-          </Form.Section>
+          <TransportTestSection />
 
           {/* App Information Section */}
           <Form.Section title={t("screen.glassSettings.sections.about.title")}>
@@ -832,49 +626,17 @@ export function GlassSettings() {
         subtitle={t("screen.glassSettings.dnsServerSheet.subtitle")}
         height={0.7}
       >
-        <View style={styles.dnsOptionsContainer}>
+        <View style={styles.optionsContainer}>
           {dnsServerOptions.map((option) => (
-            <PressableRipple
-              testID={`settings-dns-option-${option.value.replace(/[^a-z0-9]/gi, "-").toLowerCase()}`}
+            <SheetOption
               key={option.value}
-              onPress={() => handleDnsServerSelect(option.value)}
-              accessibilityRole="button"
-              accessibilityLabel={option.label}
+              testID={`settings-dns-option-${option.value.replaceAll(".", "-")}`}
+              title={option.label}
+              description={option.description}
               accessibilityHint={option.description}
-              accessibilityState={{ selected: dnsServer === option.value }}
-              pressedOpacity={0.82}
-              style={[
-                styles.dnsOption,
-                { backgroundColor: palette.highlight },
-                dnsServer === option.value && {
-                  backgroundColor: `${palette.userBubble}1A`,
-                },
-              ]}
-            >
-              <View style={styles.dnsOptionContent}>
-                <View style={styles.dnsOptionText}>
-                  <Text
-                    style={[
-                      styles.dnsOptionTitle,
-                      { color: palette.textPrimary },
-                    ]}
-                  >
-                    {option.label}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.dnsOptionSubtitle,
-                      { color: palette.textSecondary },
-                    ]}
-                  >
-                    {option.description}
-                  </Text>
-                </View>
-                {dnsServer === option.value && (
-                  <CheckmarkIcon size={18} color={palette.userBubble} />
-                )}
-              </View>
-            </PressableRipple>
+              selected={dnsServer === option.value}
+              onPress={() => handleDnsServerSelect(option.value)}
+            />
           ))}
         </View>
       </GlassBottomSheet>
@@ -887,43 +649,19 @@ export function GlassSettings() {
         subtitle={t("screen.settings.sections.appearance.sheetSubtitle")}
         height={0.55}
       >
-        <View style={styles.dnsOptionsContainer}>
-          {themeOptions.map((option) => (
-            <PressableRipple
-              testID={`settings-theme-option-${option.value}`}
-              key={option.value}
-              onPress={() => handleSelectTheme(option.value)}
-              accessibilityRole="button"
-              accessibilityLabel={option.title}
-              accessibilityHint={option.hint}
-              accessibilityState={{
-                selected: themePreference === option.value,
-              }}
-              pressedOpacity={0.82}
-              style={[
-                styles.dnsOption,
-                { backgroundColor: palette.highlight },
-                themePreference === option.value && {
-                  backgroundColor: `${palette.userBubble}1A`,
-                },
-              ]}
-            >
-              <View style={styles.dnsOptionContent}>
-                <View style={styles.dnsOptionText}>
-                  <Text
-                    style={[
-                      styles.dnsOptionTitle,
-                      { color: palette.textPrimary },
-                    ]}
-                  >
-                    {option.title}
-                  </Text>
-                </View>
-                {themePreference === option.value && (
-                  <CheckmarkIcon size={18} color={palette.userBubble} />
-                )}
-              </View>
-            </PressableRipple>
+        <View style={styles.optionsContainer}>
+          {THEME_PREFERENCES.map((preference) => (
+            <SheetOption
+              key={preference}
+              testID={`settings-theme-option-${preference}`}
+              title={themeTitle(preference)}
+              accessibilityHint={t(
+                "screen.settings.sections.appearance.optionHint",
+                { theme: themeTitle(preference) },
+              )}
+              selected={themePreference === preference}
+              onPress={() => handleSelectTheme(preference)}
+            />
           ))}
         </View>
       </GlassBottomSheet>
@@ -1027,28 +765,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "400",
   },
-  transportTestButton: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 12,
-  },
-  transportTestButtonText: {
-    fontSize: 16,
-    fontWeight: "600",
-    letterSpacing: 0.2,
-    textAlign: "center",
-  },
-  transportForceButton: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-  },
-  transportForceButtonText: {
-    fontSize: 14,
-    fontWeight: "600",
-    letterSpacing: 0.2,
-    textAlign: "center",
-  },
   versionBadge: {
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -1058,28 +774,28 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     // color applied inline via palette.userBubble (single accent lock)
   },
-  dnsOptionsContainer: {
+  optionsContainer: {
     paddingTop: 8,
   },
-  dnsOption: {
+  option: {
     marginBottom: 8,
     borderRadius: 8,
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
-  dnsOptionContent: {
+  optionContent: {
     flexDirection: "row",
     alignItems: "center",
   },
-  dnsOptionText: {
+  optionText: {
     flex: 1,
   },
-  dnsOptionTitle: {
+  optionTitle: {
     fontSize: 16,
     fontWeight: "500",
     letterSpacing: 0,
   },
-  dnsOptionSubtitle: {
+  optionSubtitle: {
     fontSize: 13,
     fontWeight: "400",
     letterSpacing: 0,

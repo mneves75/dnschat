@@ -1,32 +1,16 @@
 /**
- * EmptyState - Reusable empty state component with icons and animations
+ * EmptyState - icon, title, description and an optional action.
  *
- * Displays a visually appealing empty state with:
- * - Icon based on context type
- * - Title and description
- * - Optional action button
- * - Entrance animation (respects reduce motion)
- *
- * @see IOS-GUIDELINES.md - iOS 26 empty state patterns
- * @see DESIGN-UI-UX-GUIDELINES.md - Empty state design guidelines
+ * Holds still on purpose: every host screen already animates its entrance.
  */
 
-import React, { useEffect } from "react";
+import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { PressableRipple } from "./PressableRipple";
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-  withSpring,
-  withDelay,
-} from "react-native-reanimated";
 import Svg, { Path, Circle, Rect } from "react-native-svg";
 import { useImessagePalette } from "../ui/theme/imessagePalette";
 import { useTypography } from "../ui/hooks/useTypography";
 import { LiquidGlassSpacing } from "../ui/theme/liquidGlassSpacing";
-import { useMotionReduction } from "../context/AccessibilityContext";
-import { TimingConfig, SpringConfig } from "../utils/animations";
 
 export type EmptyStateIconType = "chat" | "logs" | "error";
 
@@ -182,33 +166,6 @@ export function EmptyState({
 }: EmptyStateProps) {
   const palette = useImessagePalette();
   const typography = useTypography();
-  const { shouldReduceMotion } = useMotionReduction();
-
-  // Animation values
-  const opacity = useSharedValue(shouldReduceMotion ? 1 : 0);
-  const scale = useSharedValue(shouldReduceMotion ? 1 : 0.9);
-  const iconScale = useSharedValue(shouldReduceMotion ? 1 : 0.8);
-
-  // Trigger entrance animation on mount
-  useEffect(() => {
-    if (shouldReduceMotion) return;
-
-    // Icon animates first
-    iconScale.set(withSpring(1, SpringConfig.bouncy));
-
-    // Content follows with delay
-    opacity.set(withDelay(100, withTiming(1, TimingConfig.normal)));
-    scale.set(withDelay(100, withSpring(1, SpringConfig.gentle)));
-  }, [shouldReduceMotion, opacity, scale, iconScale]);
-
-  const containerStyle = useAnimatedStyle(() => ({
-    opacity: opacity.get(),
-    transform: [{ scale: scale.get() }],
-  }));
-
-  const iconContainerStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: iconScale.get() }],
-  }));
 
   const IconComponent = iconComponents[iconType];
   const effectiveIconColor = iconColor || palette.userBubble;
@@ -222,9 +179,9 @@ export function EmptyState({
       accessibilityLabel={!hasAction ? `${title}. ${description}` : undefined}
     >
       {/* Icon */}
-      <Animated.View style={[styles.iconContainer, iconContainerStyle]}>
+      <View style={styles.iconContainer}>
         <IconComponent size={64} color={effectiveIconColor} />
-      </Animated.View>
+      </View>
 
       {/* Text */}
       <Text
@@ -272,9 +229,9 @@ export function EmptyState({
   );
 
   return (
-    <Animated.View style={[styles.container, containerStyle]} testID={testID}>
+    <View style={styles.container} testID={testID}>
       {content}
-    </Animated.View>
+    </View>
   );
 }
 

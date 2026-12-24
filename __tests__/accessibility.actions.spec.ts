@@ -276,6 +276,20 @@ describe("accessibility action coverage", () => {
       );
     });
 
+    it.each([
+      ["[docs](https://example.com/a)", false],
+      ["Write to mailto:help@example.com", false],
+      ["Plain reply about https", true],
+      ["[local](http://192.168.0.1)", true],
+    ])(
+      "collapses %p into one element only without a link: %p",
+      async (content, collapsed) => {
+        // VoiceOver cannot reach a link inside a bubble that is one element.
+        const tree = await renderBubble(message({ content }));
+        expect(bubble(tree).props["accessible"]).toBe(collapsed);
+      },
+    );
+
     it("announces and copies a failed reply as the localized error, not the stored diagnostic", async () => {
       // Found on Android: TalkBack read "Error: All 3 DNS transports failed for
       // llm.pieter.com:53 ..." in English while the bubble showed localized copy.
