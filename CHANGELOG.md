@@ -58,6 +58,8 @@ unauthenticated-transport decisions in `SECURITY.md`.
   Glass was drawn over an opaque sheet; the sheet is now the plain surface.
 - Changing a setting added a false "DNS query, NATIVE, 0 ms" to Logs and to its count.
   Logs now hold only real queries.
+- The launch screen showed the Expo template drawing on white, which flashed in dark
+  mode. It now shows the app's symbol on its own color, on both platforms.
 - Finishing the introduction a second time stacked another copy of the tabs over the
   first. It now returns to the existing ones.
 - The chat list showed when a chat was created, not its last message. It now shows

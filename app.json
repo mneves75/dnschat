@@ -36,7 +36,7 @@
       "package": "org.mvneves.dnschat"
     },
     "web": {
-      "favicon": "./assets/favicon.png",
+      "favicon": "./icons/dnschat-icon-light.png",
       "bundler": "metro"
     },
     "plugins": [
@@ -44,8 +44,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#ffffff",
-          "image": "./assets/splash-icon.png"
+          "backgroundColor": "#0D7377",
+          "image": "./icons/dnschat-adaptive-foreground.png",
+          "imageWidth": 200
         }
       ],
       "./plugins/dns-native-plugin",
