@@ -51,7 +51,7 @@ for setup/diagnostics; use Argent for app interaction.
 
 ## Short feedback loop
 
-`patches/expo-haptics@57.0.3.patch` adds the hardware availability probe used by
+`patches/expo-haptics@58.0.8.patch` adds the hardware availability probe used by
 the app's haptics guard. It returns false on simulators and queries
 `CHHapticEngine.capabilitiesForHardware().supportsHaptics` on hardware without
 creating an engine or feedback generator. A dependency refresh and native
@@ -146,8 +146,8 @@ asc doctor
 Precompiled Expo pods can be incompatible with a newer Swift compiler. Read the
 actual error; if needed, install source pods with
 `EXPO_USE_PRECOMPILED_MODULES=0 pod install` in `ios/`, then restore and verify the
-committed precompiled pod state after the build. Never clean-prebuild away the
-local SceneDelegate bridge. Check resolver copies with
+committed precompiled pod state after the build. After any prebuild, run
+`__tests__/iosSceneLifecycle.spec.ts`. Check resolver copies with
 `pnpm run verify:dnsresolver-sync` and pods with `pnpm run verify:ios-pods`.
 
 Android CI builds both `:app:assembleDebug` and `:app:assembleRelease` with JDK 17,

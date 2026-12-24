@@ -6,6 +6,86 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-24
+
+Build `95` -> `96`. Staging release `v5.0.0-beta1`: Expo SDK 58, React Native
+0.88 and React 19.3, layout shifts fixed at their cause, and a smaller site and
+codebase. Production submission stays blocked on the provider-policy and
+unauthenticated-transport decisions in `SECURITY.md`.
+
+### Changed
+
+- Update every dependency: `expo` `58.1.5`, `react-native` `0.88.2`, `react`
+  `19.3.0`, `react-native-reanimated` `4.7.1`, `react-native-worklets`
+  `0.13.3`, `jest` `30.5.2`, the Remotion package, the CocoaPods set, Gradle
+  `9.4.1` (Android `compileSdk` `37`, `targetSdk` `36`) and every GitHub Action,
+  pinned by commit SHA. TypeScript stays at `6.0.3`.
+- Android release builds use `proguard-android-optimize.txt`; Android Gradle
+  Plugin 9 refuses the older rules file.
+- Hand the iOS scene life cycle to Expo's `ExpoAppSceneDelegate`. The local
+  `SceneDelegate` bridge, its config-plugin rewrite and its template are gone.
+- Remove `react-native-edge-to-edge`; React Native 0.88 draws edge to edge.
+- Split the largest screens into small named components: Settings (its transport
+  test is now `TransportTestSection`), Logs rows, message bubbles and the bottom
+  sheet, which now relies on the web `Modal`'s own focus trap.
+- Drive the bottom sheet from one progress value: 300 ms in, 200 ms out, exactly
+  one sheet height, no scale. The drag handle is gone because the sheet never
+  supported dragging.
+- CI runs static checks and tests as separate parallel jobs, caches the pnpm
+  store and Gradle outputs, and compiles one ABI for the Android debug build.
+  Every shipped ABI is still compiled by the release build.
+- `pnpm run test` uses half of the CPU cores instead of running serially.
+
+### Fixed
+
+- **Layout shift, chat list and Logs:** skeleton rows had their own sizes, so
+  the list jumped when data arrived. They now use the real rows' boxes.
+- **Layout shift, chat titles, previews and log rows:** long text could wrap and
+  change the row height. Titles and previews hold one line, and log text has
+  explicit line heights.
+- **Layout shift, Settings:** empty rows left stray separators in form sections,
+  and the transport result vanished during each new test, moving the sections
+  below it twice. The last result now stays until the next one arrives.
+- **Layout shift, site:** images declare their size, text no longer waits for
+  the script, and nothing moves on load or scroll in light or dark mode. The
+  hero also stays still when the language changes.
+- Transport test labels and the version badge were hard to read where Liquid
+  Glass is unavailable (1.8:1 on Android in dark mode); they now meet AA.
+- A first message with line breaks gave the chat a multi-line title, which could
+  push the action sheet's buttons out of view. Titles are one line and never cut
+  an emoji in half, sheet headers are capped, and sheets grow with text size.
+- On the web, Tab reached the unlabeled backdrop of an open sheet.
+- Site: captions a visitor turned off stay off after a language change, and
+  colors no longer depend on `light-dark()`, which older browsers lack.
+- The skeleton shimmer snapped back at the end of each cycle; it now reverses.
+- An untitled conversation showed the English "New Chat" in Portuguese in the
+  action sheet, the delete alert and the chat header.
+
+### Performance
+
+- The site's first load dropped from 1,361,251 to 93,811 bytes (-93%). On a
+  simulated slow 3G connection, Largest Contentful Paint went from 3.0 s to
+  2.4 s on desktop and from 28.4 s to 2.4 s on mobile. Images ship as AVIF or
+  WebP at display size and the copy no longer ships twice.
+
+### Security
+
+- The four accepted dependency advisories are fixed. One new advisory is
+  accepted: `GHSA-rwwr-mcmf-whxp` in `plist`, which only parses this repository's
+  own Xcode files at build time (recheck `2027-02-01`).
+- Rewrite the encryption-key TLA+ model. Two invariants of the old one could
+  never fail. The new one covers two writers, a reader, every keychain failure
+  and a kill at any step.
+- Check the real encryption service against that model: a `fast-check` property
+  interleaves reads, writes, keychain failures and kills, and the recorded
+  traces must be behaviors of the specification.
+
+### Removed
+
+- `src/machines/encryptionKeyMachine.ts`, a copy of the service's logic that only
+  tests used, and tests that asserted source spelling instead of behavior. The
+  behaviors only they guarded now have tests that run the code.
+
 ## [4.5.0] - 2026-12-20
 
 Build `94` -> `95`. Staging release `v4.5.0-beta1` (production submission

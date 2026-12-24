@@ -22,6 +22,10 @@ export function titleAfterFirstMessage(
   content: string,
 ): string {
   if (currentTitle !== UNTITLED_CHAT_TITLE) return currentTitle;
+  // Titles are one line. Spreading keeps an emoji at the cut in one piece.
+  const characters = [...content.trim().replace(/\s+/g, " ")];
   const limit = MESSAGE_CONSTANTS.TITLE_MAX_LENGTH;
-  return content.length > limit ? `${content.slice(0, limit)}...` : content;
+  return characters.length > limit
+    ? `${characters.slice(0, limit).join("")}...`
+    : characters.join("");
 }

@@ -26,7 +26,6 @@ import { useTranslation } from "../../i18n";
 import { useMotionReduction } from "../../context/AccessibilityContext";
 import { LiquidGlassWrapper } from "../LiquidGlassWrapper";
 import { useImessagePalette } from "../../ui/theme/imessagePalette";
-import { useWebFocusTrap } from "../../ui/hooks/useWebFocusTrap";
 import { PressableRipple } from "../PressableRipple";
 import { CloseIcon } from "../icons/CloseIcon";
 import { useResolvedColorScheme } from "../../ui/theme/resolvedColorScheme";
@@ -64,12 +63,6 @@ interface GlassActionSheetProps extends Omit<
 // Leaving is faster than arriving: the person already decided to move on.
 const ENTER_DURATION_MS = 300;
 const EXIT_DURATION_MS = 200;
-
-const WEB_DIALOG_PROPS = {
-  role: "dialog",
-  "aria-modal": true,
-  tabIndex: -1,
-} as const;
 
 /**
  * Drives one 0..1 progress value and keeps the sheet mounted until its exit
@@ -129,13 +122,17 @@ function SheetHeader({
         {Boolean(title) && (
           <Text
             accessibilityRole="header"
+            numberOfLines={2}
             style={[styles.title, { color: colors.textPrimary }]}
           >
             {title}
           </Text>
         )}
         {Boolean(subtitle) && (
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+          <Text
+            numberOfLines={3}
+            style={[styles.subtitle, { color: colors.textSecondary }]}
+          >
             {subtitle}
           </Text>
         )}
@@ -173,16 +170,16 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
 }) => {
   const colors = useGlassSheetColors();
   const insets = useSafeAreaInsets();
-  const { height: screenHeight } = useWindowDimensions();
+  const { height: screenHeight, fontScale } = useWindowDimensions();
   const { isPresented, progress } = useSheetPresentation(visible);
-  const sheetRef = React.useRef<React.ComponentRef<typeof View>>(null);
-  useWebFocusTrap(sheetRef, visible, onClose);
 
   if (!isPresented) {
     return null;
   }
 
-  const sheetHeight = screenHeight * height + insets.bottom;
+  // Larger text needs a taller sheet; past the cap the content scrolls.
+  const share = Math.min(0.85, height * Math.max(1, fontScale));
+  const sheetHeight = screenHeight * share + insets.bottom;
   // Travel exactly one sheet height, so tall windows never clip the start of
   // the slide the way a fixed offset did.
   const translateY = progress.interpolate({
@@ -199,7 +196,7 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
       onRequestClose={onClose}
       accessibilityViewIsModal
     >
-      <TouchableWithoutFeedback onPress={onClose}>
+      <TouchableWithoutFeedback onPress={onClose} focusable={false}>
         <Animated.View
           style={[
             styles.backdrop,
@@ -212,8 +209,6 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
       </TouchableWithoutFeedback>
 
       <Animated.View
-        ref={sheetRef}
-        {...(Platform.OS === "web" ? WEB_DIALOG_PROPS : {})}
         style={[
           styles.sheetContainer,
           {
@@ -241,7 +236,6 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
             style={styles.content}
             contentContainerStyle={styles.contentContainer}
             keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
           >
             {children}
           </ScrollView>

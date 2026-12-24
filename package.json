@@ -1,6 +1,6 @@
 {
   "name": "chat-dns",
-  "version": "4.5.0",
+  "version": "5.0.0",
   "description": "DNSChat - A React Native chat app using DNS TXT queries",
   "main": "entry.tsx",
   "author": "DNSChat contributors",
@@ -36,7 +36,7 @@
     "typecheck:video": "pnpm --filter @dnschat/video run typecheck",
     "test": "jest --maxWorkers=50%",
     "test:native": "pnpm --filter @dnschat/dns-native run test --runInBand",
-    "test:android": "jest --runInBand --testPathPattern=androidStartupDiagnostics",
+    "test:android": "jest --runInBand --testPathPatterns=androidStartupDiagnostics",
     "verify:android": "node scripts/verify-android-setup.js",
     "verify:android-16kb": "node scripts/check-android-16kb.js",
     "verify:sdk-alignment": "node scripts/verify-sdk-alignment.js",

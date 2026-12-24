@@ -4,8 +4,8 @@
  */
 
 import React, { createContext, use, useEffect } from "react";
-import { View, StyleSheet } from "react-native";
-import type { ViewStyle } from "react-native";
+import { Text, View, StyleSheet } from "react-native";
+import type { TextStyle, ViewStyle } from "react-native";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -62,7 +62,7 @@ export function SkeletonShimmerProvider({
 
 interface SkeletonBoxProps {
   width: number | `${number}%`;
-  height: number;
+  height: number | `${number}%`;
   borderRadius?: number;
   style?: ViewStyle;
 }
@@ -98,6 +98,27 @@ export function SkeletonBox({
 }
 
 /**
+ * Stands in for one line of text. A hidden character in the real text style
+ * gives it that line's height on every platform and at every text size.
+ */
+export function SkeletonLine({
+  width,
+  textStyle,
+  style,
+}: {
+  width: SkeletonBoxProps["width"];
+  textStyle: TextStyle;
+  style?: ViewStyle;
+}) {
+  return (
+    <View style={[{ width }, style]}>
+      <Text style={[textStyle, styles.hiddenText]}> </Text>
+      <SkeletonBox width="100%" height="64%" style={styles.bar} />
+    </View>
+  );
+}
+
+/**
  * Placeholder rows for a grouped list. Rows reuse the real row's padding and
  * separator so content replaces them in place.
  */
@@ -114,7 +135,11 @@ export function SkeletonRows({
 
   return (
     <SkeletonShimmerProvider>
-      <View testID={testID}>
+      <View
+        testID={testID}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         {Array.from({ length: count }, (_, index) => (
           <View
             key={index}
@@ -136,6 +161,13 @@ export function SkeletonRows({
 }
 
 const styles = StyleSheet.create({
+  hiddenText: {
+    opacity: 0,
+  },
+  bar: {
+    position: "absolute",
+    top: "18%",
+  },
   row: {
     padding: 16,
     flexDirection: "row",

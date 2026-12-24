@@ -17,16 +17,19 @@ const TEST_MESSAGE = "ping";
 const TRANSPORTS = ["native", "udp", "tcp"] as const;
 type Transport = (typeof TRANSPORTS)[number];
 
-type TestState =
-  | { status: "idle" }
-  | { status: "running" }
-  | { status: "succeeded"; response: string }
-  | { status: "failed"; reason: string };
+type TestOutcome = { failed: boolean; value: string };
+/** The last outcome stays while the next test runs, so nothing below moves. */
+type TestState = { running: boolean; outcome: TestOutcome | null };
 
 function useTransportTest() {
   const { dnsServer, enableMockDNS } = useSettings();
   const { t } = useTranslation();
-  const [state, setState] = React.useState<TestState>({ status: "idle" });
+  const [state, setState] = React.useState<TestState>({
+    running: false,
+    outcome: null,
+  });
+  const finish = (failed: boolean, value: string) =>
+    setState({ running: false, outcome: { failed, value } });
   // Shared throttle keeps diagnostics aligned with docs/SETTINGS.md guidance.
   const throttle = useTransportTestThrottle();
 
@@ -35,20 +38,17 @@ function useTransportTest() {
     register: () => void,
     send: () => Promise<string>,
   ) => {
-    if (state.status === "running") return;
+    if (state.running) return;
     if (blockedBy) {
-      setState({ status: "failed", reason: t(blockedBy) });
+      finish(true, t(blockedBy));
       return;
     }
     register();
-    setState({ status: "running" });
+    setState((previous) => ({ ...previous, running: true }));
     try {
-      setState({ status: "succeeded", response: await send() });
+      finish(false, await send());
     } catch (error) {
-      setState({
-        status: "failed",
-        reason: error instanceof Error ? error.message : String(error),
-      });
+      finish(true, error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -67,11 +67,9 @@ function useTransportTest() {
   };
 }
 
-function TestResult({ state }: { state: TestState }) {
+function TestResult({ failed, value }: TestOutcome) {
   const { t } = useTranslation();
   const palette = useImessagePalette();
-  if (state.status !== "succeeded" && state.status !== "failed") return null;
-  const failed = state.status === "failed";
 
   return (
     <View
@@ -80,9 +78,12 @@ function TestResult({ state }: { state: TestState }) {
       accessibilityLiveRegion={failed ? "assertive" : "polite"}
     >
       <Text style={[styles.resultText, { color: palette.textPrimary }]}>
-        {failed
-          ? t("screen.glassSettings.results.error", { value: state.reason })
-          : t("screen.glassSettings.results.label", { value: state.response })}
+        {t(
+          failed
+            ? "screen.glassSettings.results.error"
+            : "screen.glassSettings.results.label",
+          { value },
+        )}
       </Text>
     </View>
   );
@@ -98,9 +99,8 @@ export function TransportTestSection() {
     minHeight: minimumTouchTarget,
     minWidth: minimumTouchTarget,
   };
-  const running = state.status === "running";
   const testLabel = t(
-    running
+    state.running
       ? "screen.settings.sections.transportTest.testingButton"
       : "screen.settings.sections.transportTest.testButton",
   );
@@ -127,12 +127,10 @@ export function TransportTestSection() {
           accessibilityHint={t(
             "screen.settings.sections.transportTest.testHint",
           )}
-          accessibilityState={{ busy: running }}
+          accessibilityState={{ busy: state.running }}
           style={[styles.testButton, targetSize]}
         >
-          <Text
-            style={[styles.testButtonText, { color: palette.bubbleTextOnBlue }]}
-          >
+          <Text style={[styles.testButtonText, { color: palette.textPrimary }]}>
             {testLabel}
           </Text>
         </PressableRipple>
@@ -166,7 +164,7 @@ export function TransportTestSection() {
                 <Text
                   style={[
                     styles.forceButtonText,
-                    { color: palette.bubbleTextOnBlue },
+                    { color: palette.textPrimary },
                   ]}
                 >
                   {label}
@@ -176,7 +174,7 @@ export function TransportTestSection() {
           );
         })}
       </View>
-      <TestResult state={state} />
+      {state.outcome && <TestResult {...state.outcome} />}
     </Form.Section>
   );
 }

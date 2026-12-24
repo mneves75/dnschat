@@ -120,14 +120,12 @@ The 2026-09-15 pre-production review (4.4.5) closed these gaps:
   are not shared, or are immediately discarded. The app now discloses this
   uncertainty in both locales; release runbooks use conservative draft answers.
 
-- `decode-uri-component` GHSA-vcc3-ghjq-m6fr is fixed by a scoped `^0.5.0`
-  override and a one-line pnpm patch migrating `query-string` to its default
-  export. An executable Metro regression verifies the installed consumer and
-  decoder together. Four moderate advisories (`GHSA-c6wh-w8c3-cv3g`,
-  `GHSA-4x64-245j-54h4`, `GHSA-2xp8-p559-r942`, `GHSA-9j36-46c5-8qff`; test-only
-  `glob` and unreachable SVG `css-what` paths) are documented under
+- One dependency advisory is accepted: `GHSA-rwwr-mcmf-whxp` (High, `plist@3`).
+  It is reached only through Expo's config plugins at build time, where it
+  parses this repository's own Xcode files, and it is not in the app bundle. The
+  fixed `plist@5` is ESM-only and breaks its consumer. It is listed under
   `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` with recheck date
-  `2027-02-01`. `pnpm audit` exits `0` with zero Critical or High advisories.
+  `2027-02-01`; `pnpm audit` reports nothing else.
   Any suppression needs a blocker, reachability argument and recheck date in
   `pnpm-workspace.yaml`.
 - Secret scanning passes with `gitleaks detect --source . --redact --no-banner --config .gitleaks.toml`.

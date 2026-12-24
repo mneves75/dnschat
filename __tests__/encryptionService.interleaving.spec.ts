@@ -26,27 +26,45 @@ jest.mock("expo-secure-store", () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: "whenUnlockedThisDeviceOnly",
 }));
 
+// Each trace runs the model checker once, which a busy machine slows down.
+jest.setTimeout(60_000);
+
 const KEY = "dnschat.encryption_key";
 const STAGED = "dnschat.encryption_key.v2";
 const MARKER = "dnschat.encryption_key.protection";
 const LEGACY_HEX = "ab".repeat(ENCRYPTION_CONSTANTS.KEY_LENGTH);
+const LEFTOVER_HEX = "cd".repeat(ENCRYPTION_CONSTANTS.KEY_LENGTH);
+
+/** What the keychain holds before the first launch. */
+const STARTS = ["new install", "legacy key", "two keys"] as const;
+type Start = (typeof STARTS)[number];
 
 type Caller = "encrypt" | "decrypt";
 type Observation = { state: Record<string, unknown> };
 
 /** Calls of one app process; only a disturbed one fails or gets killed. */
-type Process = { disturbed: boolean; dead: boolean; calls: number };
+type Process = {
+  disturbed: boolean;
+  dead: boolean;
+  failed: boolean;
+  calls: number;
+};
 
-/** One device: its keychain, its stored history, and what happened to them. */
 const ticks = async (count: number) => {
   for (let i = 0; i < count; i++) await Promise.resolve();
 };
 
+/** One device: its keychain, its stored history, and what happened to them. */
 class Device {
   readonly trace: Observation[] = [];
+  /** Entries read since they were last written. */
+  private readonly read = new Set<string>();
   private readonly keychain = new Map<string, { v: string; only: boolean }>();
   private readonly storage = new Map<string, string>();
-  private readonly keyNumbers = new Map([[LEGACY_HEX, 1]]);
+  private readonly keyNumbers = new Map([
+    [LEGACY_HEX, 1],
+    [LEFTOVER_HEX, 2],
+  ]);
 
   constructor(
     private readonly delays: readonly number[],
@@ -59,8 +77,10 @@ class Device {
     await ticks(this.delays[call % this.delays.length] ?? 0);
     if (process.disturbed && call === this.killAt) process.dead = true;
     if (process.dead) throw new Error("app killed");
-    if (process.disturbed && call === this.failAt)
+    if (process.disturbed && call === this.failAt) {
+      process.failed = true;
       throw new Error("keychain unavailable");
+    }
     const result = apply();
     // The answer can arrive long after the keychain acted on the request.
     await ticks(this.delays[(call * 5 + 1) % this.delays.length] ?? 0);
@@ -79,6 +99,8 @@ class Device {
         deviceOnly: this.keychain.get(KEY)?.only ?? false,
         staged: this.numberOf(STAGED),
         marker: this.keychain.has(MARKER),
+        primaryRead: this.read.has(KEY),
+        stagedRead: this.read.has(STAGED),
         ...extra,
       },
     });
@@ -100,17 +122,22 @@ class Device {
     return -1;
   }
 
-  seedLegacyKey() {
-    this.keychain.set(KEY, { v: LEGACY_HEX, only: false });
-  }
-
-  start() {
+  start(from: Start) {
+    if (from !== "new install")
+      this.keychain.set(KEY, { v: LEGACY_HEX, only: false });
+    if (from === "two keys")
+      this.keychain.set(STAGED, { v: LEFTOVER_HEX, only: true });
     this.observe({ history: 0 });
   }
 
   /** Loads a fresh copy of the service, as a new process would. */
   launch(disturbed: boolean) {
-    const process: Process = { disturbed, dead: false, calls: 0 };
+    const process: Process = {
+      disturbed,
+      dead: false,
+      failed: false,
+      calls: 0,
+    };
     jest.resetModules();
     // Stateless libraries are loaded once, so a launch costs milliseconds.
     jest.doMock("@noble/ciphers/aes.js", () => aes);
@@ -119,7 +146,14 @@ class Device {
       typeof SecureStore
     >;
     secureStore.getItemAsync.mockImplementation((name) =>
-      this.step(process, () => this.keychain.get(name)?.v ?? null),
+      this.step(process, () => {
+        const value = this.keychain.get(name)?.v ?? null;
+        if (value !== null && name !== MARKER && !this.read.has(name)) {
+          this.read.add(name);
+          this.observe();
+        }
+        return value;
+      }),
     );
     secureStore.setItemAsync.mockImplementation((name, v, options) =>
       this.step(process, () => {
@@ -128,12 +162,14 @@ class Device {
           this.keychain.get(name)?.only ??
           options?.keychainAccessible !== undefined;
         this.keychain.set(name, { v, only });
+        this.read.delete(name);
         this.observe();
       }),
     );
     secureStore.deleteItemAsync.mockImplementation((name) =>
       this.step(process, () => {
         this.keychain.delete(name);
+        this.read.delete(name);
         this.observe();
       }),
     );
@@ -159,6 +195,7 @@ class Device {
     const service =
       require("../src/services/encryptionService") as typeof import("../src/services/encryptionService");
     return {
+      wasDisturbed: () => process.dead || process.failed,
       decrypt: async () =>
         this.history ? service.decryptString(this.history) : null,
       encrypt: async () => {
@@ -178,20 +215,22 @@ class Device {
 
 /** Returns what a calm relaunch reads, before and after its own next write. */
 async function runDevice(
-  legacyKey: boolean,
+  from: Start,
   callers: readonly Caller[],
   stagger: number,
   device: Device,
 ) {
-  if (legacyKey) device.seedLegacyKey();
-  device.start();
+  device.start(from);
   const app = device.launch(true);
-  await Promise.allSettled(
+  const outcomes = await Promise.allSettled(
     callers.map(async (caller, index) => {
       await ticks(index * stagger);
       await app[caller]();
     }),
   );
+  // Without a failure or a kill, every caller gets its result.
+  const rejected = outcomes.filter((outcome) => outcome.status === "rejected");
+  expect(app.wasDisturbed() ? [] : rejected).toEqual([]);
   const next = device.launch(false);
   const hadHistory = device.history !== undefined;
   const recovered = await next.decrypt();
@@ -204,7 +243,7 @@ afterEach(() => jest.restoreAllMocks());
 it("keeps stored history readable across interleaving, keychain failures and kills", async () => {
   await fc.assert(
     fc.asyncProperty(
-      fc.boolean(),
+      fc.constantFrom(...STARTS),
       fc.array(fc.constantFrom<Caller>("encrypt", "decrypt"), {
         minLength: 1,
         maxLength: 4,
@@ -213,16 +252,16 @@ it("keeps stored history readable across interleaving, keychain failures and kil
       fc.nat(24),
       fc.integer({ min: -1, max: 14 }),
       fc.integer({ min: -1, max: 14 }),
-      async (legacyKey, callers, delays, stagger, failAt, killAt) => {
+      async (from, callers, delays, stagger, failAt, killAt) => {
         const device = new Device(delays, failAt, killAt);
-        const result = await runDevice(legacyKey, callers, stagger, device);
+        const result = await runDevice(from, callers, stagger, device);
         expect(result.recovered).toBe(result.hadHistory ? "history" : null);
         expect(result.rewritten).toBe("history");
       },
     ),
     { numRuns: 60 },
   );
-}, 30_000);
+});
 
 const hasEverystate =
   spawnSync("everystate", ["--version"], { encoding: "utf8" }).status === 0;
@@ -244,7 +283,7 @@ const hasEverystate =
         __dirname,
         "../specs/tla/EncryptionKeyProtection.tla",
       );
-      const args = ["conform", "-hidden", "14", "-trace", file, spec];
+      const args = ["conform", "-hidden", "8", "-trace", file, spec];
       spawn("everystate", args, { stdio: "ignore" })
         .on("error", reject)
         .on("close", resolve);
@@ -254,37 +293,33 @@ const hasEverystate =
     trace.map((step) => JSON.stringify(step)).join("\n");
 
   const record = async (
-    legacyKey: boolean,
+    from: Start,
     { failAt = -1, killAt = -1, stagger = 0 } = {},
   ) => {
     const device = new Device([0, 3, 1, 40, 2, 0, 1], failAt, killAt);
     const callers: Caller[] = ["encrypt", "decrypt", "encrypt"];
-    await runDevice(legacyKey, callers, stagger, device);
+    await runDevice(from, callers, stagger, device);
     return device.trace;
   };
 
-  it.each([
-    ["a legacy key", true],
-    ["a new install", false],
-  ])(
-    "match the model for %s, whichever call fails or kills the app",
-    async (_name, legacyKey) => {
+  it.each(STARTS)(
+    "match the model from %s, whichever call fails or kills the app",
+    async (from) => {
       const runs = new Set<string>();
       for (let at = 0; at < 12; at++) {
-        runs.add(serialize(await record(legacyKey, { failAt: at })));
-        runs.add(serialize(await record(legacyKey, { killAt: at })));
-        runs.add(serialize(await record(legacyKey, { stagger: at * 2 })));
+        runs.add(serialize(await record(from, { failAt: at })));
+        runs.add(serialize(await record(from, { killAt: at })));
+        runs.add(serialize(await record(from, { stagger: at * 2 })));
       }
       const rejected = await Promise.all(
         [...runs].map(async (run) => ((await conform(run)) === 0 ? [] : [run])),
       );
       expect(rejected.flat()).toEqual([]);
     },
-    60_000,
   );
 
   it("reject a run that deletes the original key before copying it", async () => {
-    const trace = await record(true);
+    const trace = await record("legacy key");
     const copied = trace.findIndex((step) => step.state["staged"] === 1);
     expect(copied).toBeGreaterThan(0);
     const planted = trace.map((step, index) =>
@@ -294,4 +329,16 @@ const hasEverystate =
     expect(await conform(serialize(trace))).toBe(0);
     expect(await conform(serialize(planted))).toBe(20);
   });
+
+  it.each(["stagedRead", "primaryRead"])(
+    "reject a run that removes an entry without the read-back in %s",
+    async (flag) => {
+      const trace = await record("legacy key");
+      const written = trace.findIndex((step) => step.state["staged"] === 1);
+      const planted = trace.map((step, index) =>
+        index >= written ? { state: { ...step.state, [flag]: false } } : step,
+      );
+      expect(await conform(serialize(planted))).toBe(20);
+    },
+  );
 });

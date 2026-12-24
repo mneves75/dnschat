@@ -19,13 +19,16 @@ CONSTANTS
 
 Actors == Writers \cup Readers
 
-\* Key 0 is no key, key 1 is the one found on the device, others are generated.
-Keys == 0..(MaxCreated + 1)
+\* 0 is no key, 1 is the key found on the device, 2 is a copy that a downgrade
+\* left behind, and the others are generated.
+Keys == 0..(MaxCreated + 2)
 
 VARIABLES
   primary,      \* key stored under the main name
   deviceOnly,   \* that entry stays out of backups; an update keeps it as is
-  staged,       \* verified copy kept while the main entry is rewritten
+  staged,       \* copy kept while the main entry is rewritten
+  primaryRead,  \* that main entry was read since it was last written
+  stagedRead,   \* that copy was read since it was last written
   marker,       \* protection recorded as finished
   history,      \* key the stored history needs
   created,      \* keys generated so far
@@ -37,26 +40,31 @@ VARIABLES
   pc,           \* step of each caller
   got           \* key each caller received
 
-store == <<primary, deviceOnly, staged, marker>>
+seen == <<primaryRead, stagedRead>>
+store == <<primary, deviceOnly, staged, marker, seen>>
 vars == <<store, history, created, cached, read, readKey, create, newKey, pc, got>>
 
 TypeOK ==
   /\ primary \in Keys /\ staged \in Keys /\ history \in Keys
   /\ deviceOnly \in BOOLEAN /\ marker \in BOOLEAN
+  /\ primaryRead \in BOOLEAN /\ stagedRead \in BOOLEAN
   /\ created \in 0..MaxCreated
   /\ cached \in Keys /\ readKey \in Keys /\ newKey \in Keys
-  /\ read \in {"off", "read", "stage", "delete", "readd", "restore", "mark", "unstage", "done"}
+  /\ read \in {"off", "read", "sawPrimary", "sawStaged", "stage", "verifyCopy", "delete",
+              "readd", "verifyKey", "restore", "mark", "unstage", "done"}
   /\ create \in {"off", "check", "write", "mark", "done", "refused"}
   /\ pc \in [Actors -> {"idle", "reading", "settled", "creating", "using", "refused"}]
   /\ got \in [Actors -> Keys]
 
-\* An older build's key, a protected key, a new install, or history restored
-\* onto a device that does not have its key.
+\* An older build's key, a protected key, a new install, history restored onto a
+\* device that does not have its key, or an older build that generated a key while
+\* a move was unfinished, which leaves two different keys.
 Init ==
-  /\ \/ primary = 1 /\ deviceOnly = FALSE /\ marker = FALSE /\ history \in {0, 1}
-     \/ primary = 1 /\ deviceOnly = TRUE /\ marker = TRUE /\ history \in {0, 1}
-     \/ primary = 0 /\ deviceOnly = FALSE /\ marker = FALSE /\ history \in {0, 1}
-  /\ staged = 0
+  /\ \/ primary = 1 /\ staged = 0 /\ deviceOnly = FALSE /\ marker = FALSE /\ history \in {0, 1}
+     \/ primary = 1 /\ staged = 0 /\ deviceOnly = TRUE /\ marker = TRUE /\ history \in {0, 1}
+     \/ primary = 0 /\ staged = 0 /\ deviceOnly = FALSE /\ marker = FALSE /\ history \in {0, 1}
+     \/ primary = 1 /\ staged = 2 /\ deviceOnly = FALSE /\ marker \in BOOLEAN /\ history \in {0, 1, 2}
+  /\ primaryRead = FALSE /\ stagedRead = FALSE
   /\ created = 0
   /\ cached = 0
   /\ read = "off" /\ readKey = 0
@@ -118,64 +126,89 @@ Finish(a) ==
 
 ReadUnchanged == UNCHANGED <<history, created, cached, create, newKey, pc, got>>
 
-ReadStore ==
+EntriesUnchanged == UNCHANGED <<primary, deviceOnly, staged, marker>>
+
+SeePrimary == primaryRead' = (primary # 0) /\ UNCHANGED stagedRead
+SeeStaged == stagedRead' = (staged # 0) /\ UNCHANGED primaryRead
+
+\* Both entries are requested at once and answer in either order.
+ReadOneEntry ==
   /\ read = "read"
-  /\ readKey' = IF primary # 0 THEN primary ELSE staged
-  /\ read' = CASE primary = 0 /\ staged = 0          -> "done"
-               [] primary = 0 /\ staged # 0          -> "readd"
-               [] staged # 0 /\ staged # primary     -> "done"
-               [] staged = 0 /\ marker               -> "done"
-               [] staged = 0 /\ ~marker              -> "stage"
-               [] OTHER                              -> "delete"
-  /\ UNCHANGED store /\ ReadUnchanged
+  /\ \/ SeePrimary /\ readKey' = primary /\ read' = "sawPrimary"
+     \/ SeeStaged /\ readKey' = staged /\ read' = "sawStaged"
+  /\ EntriesUnchanged /\ ReadUnchanged
+
+Decide(key, copy) ==
+  /\ readKey' = IF key # 0 THEN key ELSE copy
+  /\ read' = CASE key = 0 /\ copy = 0       -> "done"
+               [] key = 0 /\ copy # 0       -> "readd"
+               [] key # 0 /\ copy \notin {0, key} -> "done"
+               [] key # 0 /\ copy = 0 /\ marker   -> "done"
+               [] key # 0 /\ copy = 0 /\ ~marker  -> "stage"
+               [] key # 0 /\ copy = key           -> "delete"
+
+ReadOtherEntry ==
+  /\ \/ read = "sawPrimary" /\ SeeStaged /\ Decide(readKey, staged)
+     \/ read = "sawStaged" /\ SeePrimary /\ Decide(primary, readKey)
+  /\ EntriesUnchanged /\ ReadUnchanged
 
 StageCopy ==
   /\ read = "stage"
-  /\ staged' = readKey
+  /\ staged' = readKey /\ stagedRead' = FALSE
+  /\ read' = "verifyCopy"
+  /\ UNCHANGED <<primary, primaryRead, deviceOnly, marker, readKey>> /\ ReadUnchanged
+
+VerifyCopy ==
+  /\ read = "verifyCopy"
+  /\ SeeStaged
   /\ read' = "delete"
-  /\ UNCHANGED <<primary, deviceOnly, marker, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED readKey /\ EntriesUnchanged /\ ReadUnchanged
 
 DeletePrimary ==
   /\ read = "delete"
-  /\ primary' = 0 /\ deviceOnly' = FALSE
+  /\ primary' = 0 /\ primaryRead' = FALSE /\ deviceOnly' = FALSE
   /\ read' = "readd"
-  /\ UNCHANGED <<staged, marker, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED <<staged, stagedRead, marker, readKey>> /\ ReadUnchanged
 
 ReaddDeviceOnly ==
   /\ read = "readd"
-  /\ primary' = readKey /\ deviceOnly' = TRUE
-  /\ read' = "mark"
-  /\ UNCHANGED <<staged, marker, readKey>> /\ ReadUnchanged
+  /\ primary' = readKey /\ primaryRead' = FALSE /\ deviceOnly' = TRUE
+  /\ read' = "verifyKey"
+  /\ UNCHANGED <<staged, stagedRead, marker, readKey>> /\ ReadUnchanged
 
-\* The write itself fails, or it lands and reading it back does not match.
+VerifyKey ==
+  /\ read = "verifyKey"
+  /\ SeePrimary
+  /\ read' = "mark"
+  /\ UNCHANGED readKey /\ EntriesUnchanged /\ ReadUnchanged
+
+\* The write fails, or reading it back fails or does not match.
 ReaddFails ==
-  /\ read = "readd"
+  /\ read \in {"readd", "verifyKey"}
   /\ read' = "restore"
-  /\ \/ UNCHANGED <<primary, deviceOnly>>
-     \/ primary' = readKey /\ deviceOnly' = TRUE
-  /\ UNCHANGED <<staged, marker, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED <<store, readKey>> /\ ReadUnchanged
 
 RestoreForOlderBuild ==
   /\ read = "restore"
-  /\ primary' = readKey
+  /\ primary' = readKey /\ primaryRead' = FALSE
   /\ deviceOnly' = (primary # 0 /\ deviceOnly)
   /\ read' = "done"
-  /\ UNCHANGED <<staged, marker, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED <<staged, stagedRead, marker, readKey>> /\ ReadUnchanged
 
 MarkProtected ==
   /\ read = "mark"
   /\ marker' = TRUE
   /\ read' = "unstage"
-  /\ UNCHANGED <<primary, deviceOnly, staged, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED <<primary, deviceOnly, staged, seen, readKey>> /\ ReadUnchanged
 
 DropCopy ==
   /\ read = "unstage"
-  /\ staged' = 0
+  /\ staged' = 0 /\ stagedRead' = FALSE
   /\ read' = "done"
-  /\ UNCHANGED <<primary, deviceOnly, marker, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED <<primary, primaryRead, deviceOnly, marker, readKey>> /\ ReadUnchanged
 
 Deferred ==
-  /\ read \in {"stage", "delete", "restore", "mark", "unstage"}
+  /\ read \in {"stage", "verifyCopy", "delete", "restore", "mark", "unstage"}
   /\ read' = "done"
   /\ UNCHANGED <<store, readKey>> /\ ReadUnchanged
 
@@ -197,17 +230,17 @@ CheckHistory ==
   /\ IF history = 0 /\ created < MaxCreated
      THEN /\ create' = "write"
           /\ created' = created + 1
-          /\ newKey' = created + 2
+          /\ newKey' = created + 3
      ELSE /\ create' = "refused"
           /\ UNCHANGED <<created, newKey>>
   /\ UNCHANGED <<store, cached>> /\ CreateUnchanged
 
 WriteNewKey ==
   /\ create = "write"
-  /\ primary' = newKey
+  /\ primary' = newKey /\ primaryRead' = FALSE
   /\ deviceOnly' = (primary = 0 \/ deviceOnly)
   /\ create' = "mark"
-  /\ UNCHANGED <<staged, marker, created, cached, newKey>> /\ CreateUnchanged
+  /\ UNCHANGED <<staged, stagedRead, marker, created, cached, newKey>> /\ CreateUnchanged
 
 WriteNewKeyFails ==
   /\ create = "write"
@@ -220,7 +253,7 @@ MarkNewKey ==
   /\ marker' \in {marker, TRUE}
   /\ create' = "done"
   /\ cached' = newKey
-  /\ UNCHANGED <<primary, deviceOnly, staged, created, newKey>> /\ CreateUnchanged
+  /\ UNCHANGED <<primary, deviceOnly, staged, seen, created, newKey>> /\ CreateUnchanged
 
 SettleCreate ==
   /\ create \in {"done", "refused"}
@@ -245,8 +278,8 @@ Killed ==
 
 Next ==
   \/ \E a \in Actors : Begin(a) \/ Resume(a) \/ Finish(a)
-  \/ ReadStore \/ StageCopy \/ DeletePrimary
-  \/ ReaddDeviceOnly \/ ReaddFails \/ RestoreForOlderBuild
+  \/ ReadOneEntry \/ ReadOtherEntry \/ StageCopy \/ VerifyCopy \/ DeletePrimary
+  \/ ReaddDeviceOnly \/ VerifyKey \/ ReaddFails \/ RestoreForOlderBuild
   \/ MarkProtected \/ DropCopy \/ Deferred \/ SettleRead
   \/ CheckHistory \/ WriteNewKey \/ WriteNewKeyFails \/ MarkNewKey \/ SettleCreate
   \/ Killed
@@ -261,9 +294,19 @@ Stored(key) == key \in {primary, staged}
 HistoryKeyNeverLost ==
   [][(history # 0 /\ Stored(history)) => Stored(history)']_vars
 
-\* A generated key never lands on a device whose history needs another one.
+\* While history exists, the main entry only ever receives a key already stored.
 NoReplacementOverCiphertext ==
-  history # 0 => primary \in {0, history}
+  [][history # 0 => primary' \in {0, primary, staged}]_vars
+
+\* An entry is only removed once the other one was read back with the same key.
+RemovedOnlyAfterReadBack ==
+  [][/\ (primary # 0 /\ primary' = 0) => (stagedRead /\ staged = primary)
+     /\ (staged # 0 /\ staged' = 0) => (primaryRead /\ primary = staged)]_vars
+
+\* Two different keys may each belong to some history, so both stay.
+BothKeysKept ==
+  [][(primary # 0 /\ staged \notin {0, primary}) =>
+       (primary' = primary /\ staged' = staged)]_vars
 
 \* Everyone holding a key holds the same one, and it is the stored one.
 OneKeyInUse ==

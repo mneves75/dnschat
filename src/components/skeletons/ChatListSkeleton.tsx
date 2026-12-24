@@ -1,17 +1,32 @@
 /** Loading rows with the same line boxes as GlassChatList's chat rows. */
 
 import { View, StyleSheet } from "react-native";
-import { SkeletonBox, SkeletonRows } from "./SkeletonBase";
+import { useTypography } from "../../ui/hooks/useTypography";
+import { SkeletonBox, SkeletonLine, SkeletonRows } from "./SkeletonBase";
 
 export function ChatListSkeleton({ count }: { count: number }) {
+  const typography = useTypography();
+
   return (
     <SkeletonRows count={count} testID="chat-list-skeleton">
       <View style={styles.info}>
-        <SkeletonBox width="70%" height={16} style={styles.title} />
-        <SkeletonBox width="90%" height={14} style={styles.preview} />
+        <SkeletonLine
+          width="70%"
+          textStyle={typography.headline}
+          style={styles.title}
+        />
+        <SkeletonLine
+          width="90%"
+          textStyle={typography.subheadline}
+          style={styles.preview}
+        />
         <View style={styles.meta}>
-          <SkeletonBox width={88} height={12} />
-          <SkeletonBox width={80} height={18} borderRadius={9} />
+          <SkeletonLine width={88} textStyle={typography.caption1} />
+          <SkeletonLine
+            width={80}
+            textStyle={styles.badgeText}
+            style={styles.badge}
+          />
         </View>
       </View>
       <SkeletonBox width={10} height={16} style={styles.chevron} />
@@ -19,23 +34,27 @@ export function ChatListSkeleton({ count }: { count: number }) {
   );
 }
 
-// Block height plus margins equals the row's line height plus its margin.
 const styles = StyleSheet.create({
   info: {
     flex: 1,
   },
   title: {
-    marginTop: 3,
-    marginBottom: 3 + 4,
+    marginBottom: 4,
   },
   preview: {
-    marginTop: 3,
-    marginBottom: 3 + 8,
+    marginBottom: 8,
   },
   meta: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+  },
+  badge: {
+    paddingVertical: 2,
+  },
+  badgeText: {
+    fontSize: 11,
+    lineHeight: 14,
   },
   chevron: {
     marginLeft: 12,

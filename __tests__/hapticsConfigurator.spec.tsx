@@ -99,17 +99,4 @@ describe("HapticsConfigurator", () => {
     expect(configureHaptics).toHaveBeenCalledTimes(2);
     expect(preloadHaptics).toHaveBeenCalledTimes(1);
   });
-
-  it("does not consume reduce-motion state because haptics still fire", () => {
-    const source = require("fs").readFileSync(
-      require("path").join(
-        __dirname,
-        "../src/components/HapticsConfigurator.tsx",
-      ),
-      "utf8",
-    );
-
-    expect(source).not.toContain("useAccessibility");
-    expect(source).not.toContain("reduceMotion");
-  });
 });

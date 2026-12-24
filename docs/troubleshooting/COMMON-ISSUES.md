@@ -51,18 +51,16 @@ Symptom:
 Cause:
 
 - iOS 27 requires apps linked with the iOS 27 SDK to adopt the scene-based
-  lifecycle. Expo SDK 57.0.4 still ships the earlier app-delegate bootstrap, so
-  DNSChat carries the required scene bridge locally until that support reaches
-  its Expo release line.
+  lifecycle. Expo SDK 58 provides it through `ExpoAppSceneDelegate`; the app
+  aborts if the scene manifest, the `SceneDelegate` subclass or the factory
+  provider on `AppDelegate` is missing.
 
 Fix:
 
 - Keep `UIApplicationSceneManifest` and `SceneDelegate` in sync across
   `ios/DNSChat/Info.plist` and `ios/DNSChat/AppDelegate.swift`.
-- Do not run `expo prebuild --clean` until the installed Expo release carries
-  equivalent scene support; it regenerates native bootstrap files and can
-  remove this local bridge. The `iosSceneLifecycle` contract test detects that
-  drift.
+- After `expo prebuild`, run the `iosSceneLifecycle` contract test; it detects a
+  regenerated bootstrap that lost any of the three.
 - A successful launch command is not sufficient evidence. Use `--console`,
   verify that the process remains alive, and inspect `systemCrashLogs` when it
   exits.

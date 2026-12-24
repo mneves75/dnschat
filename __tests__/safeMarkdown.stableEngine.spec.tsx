@@ -18,15 +18,26 @@ jest.mock("react-native-markdown-display", () => ({
 }));
 
 jest.mock("../src/i18n", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, params?: { url?: string }) => params?.url ?? key,
+  }),
+}));
+jest.mock("../src/utils/appAlert", () => ({ appAlert: jest.fn() }));
+jest.mock("../src/utils/externalLinks", () => ({
+  ...jest.requireActual("../src/utils/externalLinks"),
+  openExternalLink: jest.fn(),
 }));
 
 import { SafeMarkdown } from "../src/components/SafeMarkdown";
+import { appAlert } from "../src/utils/appAlert";
+import { openExternalLink } from "../src/utils/externalLinks";
 
 interface RendererProps {
   markdownit?: unknown;
   topLevelMaxExceededItem?: unknown;
   allowedImageHandlers?: unknown;
+  onLinkPress: (url: string) => boolean;
+  rules: { image: () => unknown };
 }
 
 // SafeMarkdown's only hook is the mocked useTranslation, so calling it directly
@@ -37,6 +48,24 @@ const renderProps = (): RendererProps =>
       children: "**hello** world",
     }) as React.ReactElement<RendererProps>
   ).props;
+
+describe("SafeMarkdown untrusted content", () => {
+  it("never renders an image", () => {
+    expect(renderProps().rules.image()).toBeNull();
+  });
+
+  it("asks before opening a link and names the host it really opens", () => {
+    const url = "https://bank.example@evil.example/login";
+    // The renderer opens the link itself unless this returns false.
+    expect(renderProps().onLinkPress(url)).toBe(false);
+    expect(openExternalLink).not.toHaveBeenCalled();
+
+    const [, message, buttons] = jest.mocked(appAlert).mock.calls[0]!;
+    expect(message).toBe("https://evil.example");
+    buttons?.[1]?.onPress?.();
+    expect(openExternalLink).toHaveBeenCalledWith(url);
+  });
+});
 
 describe("SafeMarkdown render engine stability", () => {
   it("passes an explicit markdown parser instead of the per-render default", () => {

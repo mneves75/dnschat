@@ -8,8 +8,6 @@ Developer documentation for DNSChat. Code is the source of truth — these docs 
 - `docs/architecture/SYSTEM-ARCHITECTURE.md` — what talks to what
 - `docs/technical/DNS-PROTOCOL-SPEC.md` — DNS query/response rules (current behavior)
 - `docs/technical/SPECIFICATION.md` — product behavior + repo invariants
-  and migration plan
-  and runner notes
 - `docs/technical/SCREEN-MOUNT-PERF.md` — per-screen mount budget, measurement protocol, current baseline
 - `docs/troubleshooting/COMMON-ISSUES.md` — known issues and fixes
 

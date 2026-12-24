@@ -518,7 +518,7 @@ export function GlassSettings() {
                   ]}
                 >
                   <Text
-                    style={[styles.versionText, { color: palette.userBubble }]}
+                    style={[styles.versionText, { color: palette.textPrimary }]}
                   >
                     {t("screen.glassSettings.sections.about.latestBadge")}
                   </Text>
@@ -772,7 +772,6 @@ const styles = StyleSheet.create({
   versionText: {
     fontSize: 12,
     fontWeight: "600",
-    // color applied inline via palette.userBubble (single accent lock)
   },
   optionsContainer: {
     paddingTop: 8,

@@ -72,6 +72,7 @@ const englishMessages = {
   openGitHub: "Open on GitHub",
   footerCopy: "DNSChat. No account. No tracking. DNS remains observable.",
   backTop: "Back to top",
+  brandLabel: "DNSChat, home",
 };
 
 const description = document.querySelector('meta[name="description"]');
@@ -85,13 +86,18 @@ const videoElements = document.querySelectorAll("video");
 
 const syncCaptionTracks = (language) => {
   videoElements.forEach((video) => {
-    video.querySelectorAll('track[kind="captions"]').forEach((track) => {
+    const tracks = [...video.querySelectorAll('track[kind="captions"]')];
+    const hiddenByVisitor =
+      video.currentTime > 0 &&
+      !tracks.some((track) => track.track?.mode === "showing");
+    tracks.forEach((track) => {
       const trackLanguage = track.getAttribute("srclang") || track.srclang;
       const isSelected = trackLanguage === language;
       track.default = isSelected;
 
       if (track.track) {
-        track.track.mode = isSelected ? "showing" : "disabled";
+        track.track.mode =
+          isSelected && !hiddenByVisitor ? "showing" : "disabled";
       }
     });
   });

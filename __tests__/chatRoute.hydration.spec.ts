@@ -194,6 +194,34 @@ describe("chat route hydration", () => {
     });
   });
 
+  it("gives up auto-creating after three failures and tries again on the next visit", async () => {
+    const { default: ChatRoute } =
+      require("../app/chat/[threadId]") as typeof import("../app/chat/[threadId]");
+    const visit = async (tree: ReactTestRenderer, threadId?: string) => {
+      mockRouteParams = threadId ? { threadId } : {};
+      await act(async () => tree.update(h(ChatRoute)));
+    };
+    mockChatActions.createChat.mockRejectedValue(new Error("storage down"));
+
+    const tree = await renderRoute();
+    await visit(tree);
+    expect(mockChatActions.createChat).toHaveBeenCalledTimes(3);
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+
+    const created = makeChat("recovered-thread");
+    mockChatActions.createChat.mockResolvedValue(created);
+    mockChatActions.setCurrentChat.mockImplementationOnce((chat) => {
+      mockChatState = { ...mockChatState, currentChat: chat };
+    });
+    await visit(tree, "some-thread");
+    await visit(tree);
+    expect(mockChatActions.createChat).toHaveBeenCalledTimes(4);
+    expect(mockRouter.replace).toHaveBeenCalledWith({
+      pathname: "/chat/[threadId]",
+      params: { threadId: "recovered-thread" },
+    });
+  });
+
   it("renders the chat screen and selects an existing thread that is not current", async () => {
     const other = makeChat("other-thread");
     const target = makeChat("target-thread", "Resolver notes");

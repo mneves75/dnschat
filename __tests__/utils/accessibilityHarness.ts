@@ -4,8 +4,6 @@
  * `jest.mock("../src/i18n", () => require("./utils/accessibilityHarness").englishI18nModule())`.
  */
 import React from "react";
-import TestRenderer from "react-test-renderer";
-import type { ReactElement } from "react";
 
 /** Real en-US copy, so assertions read what a screen reader would announce. */
 export function englishI18nModule() {
@@ -78,30 +76,4 @@ export function liquidGlassWrapperModule() {
       React.createElement(React.Fragment, null, children),
     useLiquidGlassCapabilities: () => ({ supportsLiquidGlass: false }),
   };
-}
-
-/**
- * react-test-renderer create() with host refs, filtering only the React 19
- * deprecation warning (same policy as createWithSuppressedWarnings).
- */
-export function createWithNodeMock(
-  element: ReactElement,
-  createNodeMock: (element: ReactElement) => unknown,
-): TestRenderer.ReactTestRenderer {
-  const original = console.error;
-  console.error = (...args: unknown[]) => {
-    const first = args[0];
-    if (
-      typeof first === "string" &&
-      first.includes("react-test-renderer is deprecated")
-    ) {
-      return;
-    }
-    original(...(args as Parameters<typeof console.error>));
-  };
-  try {
-    return TestRenderer.create(element, { createNodeMock });
-  } finally {
-    console.error = original;
-  }
 }

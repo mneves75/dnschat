@@ -1,12 +1,12 @@
 /* Tokens follow DESIGN.md: system neutrals, one signal blue. */
 :root {
   color-scheme: light dark;
-  --canvas: light-dark(#ffffff, #000000);
-  --surface: light-dark(#f2f2f7, #1c1c1e);
-  --ink: light-dark(#111114, #f5f5f7);
-  --ink-soft: light-dark(#55555c, #aeaeb2);
-  --line: light-dark(#d8d8de, #38383a);
-  --signal: light-dark(#0062cc, #4aa3ff);
+  --canvas: #ffffff;
+  --surface: #f2f2f7;
+  --ink: #111114;
+  --ink-soft: #55555c;
+  --line: #d8d8de;
+  --signal: #0062cc;
   --signal-fill: #0066d6;
   --signal-fill-hover: #0054b3;
   --content: 1120px;
@@ -15,6 +15,17 @@
   --radius-control: 10px;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-synthesis: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #000000;
+    --surface: #1c1c1e;
+    --ink: #f5f5f7;
+    --ink-soft: #aeaeb2;
+    --line: #38383a;
+    --signal: #4aa3ff;
+  }
 }
 
 * {
@@ -228,7 +239,7 @@ footer {
   gap: 1.5rem clamp(2rem, 5vw, 4.5rem);
 }
 
-/* Line reservations keep the page still when the language changes. */
+/* Line reservations keep the hero still when the language changes. */
 .hero-copy h1 {
   grid-row: 1 / span 3;
   min-height: 3lh;
@@ -503,9 +514,32 @@ footer {
   }
 }
 
+/* Two columns need room for both languages' buttons on one row. */
+@media (max-width: 1120px) {
+  .hero-copy {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-copy h1 {
+    grid-row: auto;
+  }
+
+  .hero-copy h1,
+  .hero-lede,
+  .truth-note {
+    min-height: 2lh;
+  }
+}
+
 @media (max-width: 820px) {
   html {
     scroll-padding-top: 1rem;
+  }
+
+  .hero-copy h1,
+  .hero-lede,
+  .truth-note {
+    min-height: 3lh;
   }
 
   .site-header {
@@ -524,15 +558,10 @@ footer {
     scrollbar-width: none;
   }
 
-  .hero-copy,
   .privacy-section,
   .video-list,
   .steps {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .hero-copy h1 {
-    grid-row: auto;
   }
 
   .hero-visual img {
@@ -561,7 +590,10 @@ footer {
 }
 
 @media (max-width: 560px) {
-  .hero-lede,
+  .hero-lede {
+    min-height: 5lh;
+  }
+
   .truth-note {
     min-height: 4lh;
   }
@@ -573,6 +605,16 @@ footer {
   .principles {
     grid-template-columns: minmax(0, 1fr);
     gap: 1.25rem;
+  }
+}
+
+@media (max-width: 370px) {
+  .hero-lede {
+    min-height: 6lh;
+  }
+
+  .truth-note {
+    min-height: 5lh;
   }
 }
 

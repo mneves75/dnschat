@@ -7,9 +7,9 @@ DNS TXT queries (default DNS server: `llm.pieter.com`). The app includes:
 - JavaScript fallback transports (UDP/TCP) for constrained networks
 - An in-app Logs screen to inspect attempts, failures, and fallbacks
 
-[![Version](https://img.shields.io/badge/version-4.5.0-blue.svg)](.)
-[![React Native](https://img.shields.io/badge/React%20Native-0.86.3-blue.svg)](https://reactnative.dev/)
-[![Expo](https://img.shields.io/badge/Expo-57.0.x-black.svg)](https://expo.dev/)
+[![Version](https://img.shields.io/badge/version-5.0.0-blue.svg)](.)
+[![React Native](https://img.shields.io/badge/React%20Native-0.88.2-blue.svg)](https://reactnative.dev/)
+[![Expo](https://img.shields.io/badge/Expo-58.1.x-black.svg)](https://expo.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0.x-blue.svg)](https://www.typescriptlang.org/)
 [![iOS](https://img.shields.io/badge/iOS-16.4%2B-lightgrey.svg)](https://developer.apple.com/ios/)
 [![Android](https://img.shields.io/badge/Android-API%2024%2B-green.svg)](https://developer.android.com/)
@@ -31,14 +31,14 @@ DNS TXT queries (default DNS server: `llm.pieter.com`). The app includes:
 
 ## Tech stack
 
-- App version: `4.5.0` (build `95`, internal staging tag `v4.5.0-beta1`); distribution status is recorded in the [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md) and December 2026 audit report in [AUDIT-REPORT-2026-12.md](docs/technical/AUDIT-REPORT-2026-12.md).
+- App version: `5.0.0` (build `96`, internal staging tag `v5.0.0-beta1`); distribution status is recorded in the [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md) and December 2026 audit report in [AUDIT-REPORT-2026-12.md](docs/technical/AUDIT-REPORT-2026-12.md).
 - Expo workflow: Expo Router + EAS-compatible native config
-- Expo SDK: `57.0.x`
-- React: `19.2.3`
-- React Native: `0.86.3`
+- Expo SDK: `58.1.x`
+- React: `19.3.0`
+- React Native: `0.88.2`
 - TypeScript: `6.0.x`
 - Hermes: enabled
-- New Architecture: enabled by default on SDK 57
+- New Architecture: enabled by default
 - React Compiler: enabled (`experiments.reactCompiler: true`)
 - Typed routes: enabled (`experiments.typedRoutes: true`)
 
