@@ -129,7 +129,7 @@ to eliminate vulnerable rubyzip; screenshot assets under `ios/fastlane/` are
 retained metadata. Use Xcode and `asc` for the documented release process.
 
 Confirm the selected toolchain with `xcode-select -p` and `xcodebuild -version`
-before a native build; Xcode 27.0 (iOS 27 SDK) built SDK 57.0.24 on 2026-09-23. Release
+before a native build; CI uses Xcode 27.3. Release
 uploads need stable Xcode: when `xcode-select` points at a beta, prefix the
 build with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`, and run
 the gates with the Node major in `.node-version`.
@@ -151,11 +151,13 @@ committed precompiled pod state after the build. After any prebuild, run
 `pnpm run verify:dnsresolver-sync` and pods with `pnpm run verify:ios-pods`.
 
 Android CI builds both `:app:assembleDebug` and `:app:assembleRelease` with JDK 17,
-then checks 16KB alignment. iOS CI (`ios.yml`) compiles the Release simulator app when
-native inputs change. Both keep the built app as an artifact for 3 days, so a loaded or
-full machine can still run the exact build:
-`gh run download <run> -n ios-simulator-release` (or `android-release-unsigned`). A signed or unsigned successful archive is compilation
-evidence; it does not prove process survival, interactions or store acceptance.
+then checks 16KB alignment. iOS CI (`ios.yml`) archives the unsigned Release app for
+simulator and device when native inputs change. Both keep the build as an artifact for
+3 days, so a loaded or full machine can still run the exact build:
+`gh run download <run> -n ios-simulator-release-unsigned` (also
+`ios-device-release-unsigned` and `android-release-unsigned`). A signed or unsigned
+successful archive is compilation evidence; it does not prove process survival,
+interactions or store acceptance.
 
 For signed exports, an `exportArchive Copy failed` error may come from Homebrew
 rsync shadowing Apple's binary; inspect the distribution log and use
