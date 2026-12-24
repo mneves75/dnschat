@@ -43,7 +43,7 @@ DNSChat sends short prompts as DNS TXT queries. No accounts, API keys or trackin
 - A missing key must preserve existing ciphertext and backups. Decryption never generates a replacement key; new-key creation first checks every encrypted history store.
 - No credentials, signing assets, `.env*` secrets, Firebase configs, device IDs, local paths or internal App Store identifiers in tracked files. Follow `docs/public-release-redaction.md`.
 - `DEVELOPMENT_TEAM` stays empty in the public Xcode project. Supply signing configuration locally at build time.
-- Dependency suppressions require an actual fix blocker, reachability argument and recheck date. Remove them when a compatible fix exists; preserve the consumer major in version floors.
+- Dependency suppressions require an actual fix blocker, reachability argument and recheck date. Remove them when a compatible fix exists; preserve the consumer major in version floors. `pnpm audit` skips `ios/Gemfile.lock`: before calling dependencies clean, also list open Dependabot alerts with `gh api 'repos/{owner}/{repo}/dependabot/alerts?state=open'`.
 
 ## Implementation conventions
 
