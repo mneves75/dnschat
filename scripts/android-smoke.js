@@ -25,16 +25,30 @@ if (!apk || !shotDir) {
 }
 fs.mkdirSync(shotDir, { recursive: true });
 
-const adb = (...args) =>
-  execFileSync("adb", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+// Named explicitly, so a phone plugged into the same computer is never touched.
+const emulators = [
+  ...execFileSync("adb", ["devices"], { encoding: "utf8" }).matchAll(
+    /^(emulator-\d+)\tdevice$/gm,
+  ),
+].map((match) => match[1]);
+if (emulators.length !== 1) {
+  console.error(`Expected one running emulator, found ${emulators.length}.`);
+  process.exit(2);
+}
+
+const adbBytes = (...args) =>
+  execFileSync("adb", ["-s", emulators[0], ...args], {
+    maxBuffer: 32 * 1024 * 1024,
+  });
+const adb = (...args) => adbBytes(...args).toString("utf8");
 const sleep = (ms) =>
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 function screenshot(name) {
-  const png = execFileSync("adb", ["exec-out", "screencap", "-p"], {
-    maxBuffer: 32 * 1024 * 1024,
-  });
-  fs.writeFileSync(path.join(shotDir, `${name}.png`), png);
+  fs.writeFileSync(
+    path.join(shotDir, `${name}.png`),
+    adbBytes("exec-out", "screencap", "-p"),
+  );
 }
 
 function readScreen() {
@@ -47,11 +61,18 @@ function readScreen() {
   }
 }
 
-/** Finds the element with this test ID, on screen and with a real size. */
-function find(testId) {
+/**
+ * Finds the element with this test ID, on screen and with a real size.
+ * An ID ending in "-" matches any element whose ID starts with it.
+ */
+function find(testId, selected) {
+  const id = `resource-id="${testId}${testId.endsWith("-") ? "" : '"'}`;
   const node = readScreen()
     .split("<node ")
-    .find((item) => item.includes(`resource-id="${testId}"`));
+    .find(
+      (item) =>
+        item.includes(id) && (!selected || item.includes('selected="true"')),
+    );
   const bounds = node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
   if (!bounds) return null;
   const [left, top, right, bottom] = bounds.slice(1).map(Number);
@@ -63,17 +84,18 @@ function find(testId) {
   };
 }
 
-function waitFor(testId, { scroll = false } = {}) {
+function waitFor(testId, { scroll = false, selected = false } = {}) {
   const deadline = Date.now() + STEP_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    const found = find(testId);
+    const found = find(testId, selected);
     if (found) return found;
     if (scroll) {
       adb("shell", "input", "swipe", "500", "1500", "500", "900", "300");
     }
     sleep(1000);
   }
-  throw new Error(`"${testId}" did not appear in ${STEP_TIMEOUT_MS / 1000} s`);
+  const problem = selected ? "was not selected" : "did not appear";
+  throw new Error(`"${testId}" ${problem} in ${STEP_TIMEOUT_MS / 1000} s`);
 }
 
 function tap(testId, options) {
@@ -146,10 +168,12 @@ try {
   });
   step("8-after-restart", () => {
     launch();
-    waitFor("chat-list-new-chat");
-    if (!readScreen().includes('resource-id="chat-list-item-')) {
-      throw new Error("the new chat is gone after a restart");
-    }
+    waitFor("chat-list-item-");
+  });
+  step("9-theme-kept", () => {
+    openLink("settings");
+    tap("settings-theme", { scroll: true });
+    waitFor("settings-theme-option-dark", { selected: true });
   });
   console.log("The release app opens and works.");
 } catch (error) {

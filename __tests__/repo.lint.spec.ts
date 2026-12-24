@@ -284,6 +284,11 @@ describe("repo policy: lint is portable (no global installs)", () => {
       "animated-function-style.tsx",
       "no-function-style-on-animated-component",
     ],
+    [
+      "animated-function-style-parens.tsx.txt",
+      "animated-function-style-parens.tsx",
+      "no-function-style-on-animated-component",
+    ],
   ])("rejects %s with %s", (fixtureName, sourceName, ruleId) => {
     const result = runLintOnFixture(fixtureName, sourceName);
     const output = `${result.stdout}${result.stderr}`;

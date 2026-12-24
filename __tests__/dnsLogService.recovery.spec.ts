@@ -493,8 +493,16 @@ describe("DNSLogService recovery", () => {
           entries: [],
         },
         {
-          id: "settings-log",
-          query: "[settings] Mock DNS enabled",
+          id: "transport-test-log",
+          query: "[settings] typed by a person",
+          startTime: "2026-09-10T12:00:00.000Z",
+          finalStatus: "success",
+          entries: [],
+        },
+        {
+          // Written by versions before 5.0.0 for every settings change.
+          id: "settings-1789041600000-1-abcde-0",
+          query: "redacted len:27",
           startTime: "2026-09-10T12:00:00.000Z",
           finalStatus: "success",
           entries: [],
@@ -508,7 +516,7 @@ describe("DNSLogService recovery", () => {
 
       expect(DNSLogService.getLogs().map((log) => log.id)).toEqual([
         "kept-chat-log",
-        "settings-log",
+        "transport-test-log",
       ]);
       expect(lastPrimaryWrite()).not.toContain("chat-gone");
     });

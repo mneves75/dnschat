@@ -53,11 +53,12 @@ unauthenticated-transport decisions in `SECURITY.md`.
 - Buttons and selectable rows had lost their own style on every platform: no
   background, padding, minimum height or disabled look. Reanimated never calls a
   style function, and `PressableRipple` passed one. It now passes a plain style, and
-  an ast-grep rule rejects style functions on animated components.
+  an ast-grep rule rejects a function written inline as the style of an `Animated*`
+  component.
 - Bottom sheets were solid light blue on iOS and showed a grey frame on Android.
   Glass was drawn over an opaque sheet; the sheet is now the plain surface.
 - Changing a setting added a false "DNS query, NATIVE, 0 ms" to Logs and to its count.
-  Logs now hold only real queries.
+  Logs now hold only real queries, and the old false entries are dropped on load.
 - The launch screen showed the Expo template drawing on white, which flashed in dark
   mode. It now shows the app's symbol on its own color, on both platforms.
 - Finishing the introduction a second time stacked another copy of the tabs over the

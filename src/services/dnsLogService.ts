@@ -367,9 +367,11 @@ export class DNSLogService {
         "Persisted DNS logs are not an array",
       );
     }
-    return parsed.map((candidate, index) =>
-      this.parseStoredLog(candidate, index),
-    );
+    // Versions before 5.0.0 stored each settings change as a fake native query.
+    // Only the id tells them apart: an older migration redacted their text.
+    return parsed
+      .map((candidate, index) => this.parseStoredLog(candidate, index))
+      .filter((log) => !log.id.startsWith("settings-"));
   }
 
   private static redactLegacyText(value: string): string {

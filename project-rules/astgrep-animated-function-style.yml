@@ -12,6 +12,10 @@ rule:
     - has:
         kind: jsx_expression
         has:
+          # Looks through parentheses. A function passed by name is not covered.
+          stopBy:
+            not:
+              kind: parenthesized_expression
           any:
             - kind: arrow_function
             - kind: function_expression
