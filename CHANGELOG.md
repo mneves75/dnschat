@@ -6,6 +6,125 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-24
+
+Build `95` -> `96`. Staging release `v5.0.0-beta1`: Expo SDK 58, React Native
+0.88 and React 19.3, layout shifts fixed at their cause, and a smaller site and
+codebase. Production submission stays blocked on the provider-policy and
+unauthenticated-transport decisions in `SECURITY.md`.
+
+### Changed
+
+- Update every dependency: `expo` `58.1.5`, `react-native` `0.88.2`, `react`
+  `19.3.0`, `react-native-reanimated` `4.7.1`, `react-native-worklets`
+  `0.13.3`, `jest` `30.5.2`, the Remotion package, the CocoaPods set, Gradle
+  `9.4.1` (Android `compileSdk` `37`, `targetSdk` `36`) and every GitHub Action,
+  pinned by commit SHA. TypeScript stays at `6.0.3`.
+- Android release builds use `proguard-android-optimize.txt`; Android Gradle
+  Plugin 9 refuses the older rules file.
+- Hand the iOS scene life cycle to Expo's `ExpoAppSceneDelegate`. The local
+  `SceneDelegate` bridge, its config-plugin rewrite and its template are gone.
+- Remove `react-native-edge-to-edge`; React Native 0.88 draws edge to edge. The
+  root layout now owns the status bar color and keeps the Android tabs below it.
+- Android tab icons are vector drawables. Expo SDK 58 needs `expo-symbols` and its
+  19 MB font set for the previous icon names, and the app does not open without it.
+- Split the largest screens into small named components: Settings (its transport
+  test is now `TransportTestSection`), Logs rows, message bubbles and the bottom
+  sheet, which now relies on the web `Modal`'s own focus trap.
+- Drive the bottom sheet from one progress value: 300 ms in, 200 ms out, exactly
+  one sheet height, no scale. The drag handle is gone because the sheet never
+  supported dragging.
+- CI runs static checks and tests as separate parallel jobs, caches the pnpm
+  store and Gradle outputs, and compiles one ABI for the Android debug build.
+  Every shipped ABI is still compiled by the release build.
+- New `ios` workflow archives the app for simulator and device when native
+  inputs change; iOS had no CI build before. Both platforms keep the build
+  for three days.
+- CI installs the Android release APK on an emulator, walks the main screens and keeps
+  the screenshots (`scripts/android-smoke.js`). Until now a build that opened on an
+  error screen passed every check.
+- `pnpm run test` uses half of the CPU cores instead of running serially.
+
+### Fixed
+
+- If the device held two different keys (an older build installed while a key move
+  was unfinished), history written with the second key looked corrupt and was set
+  aside. It now opens, because reading tries both keys.
+- Buttons and selectable rows had lost their own style on every platform: no
+  background, padding, minimum height or disabled look. Reanimated never calls a
+  style function, and `PressableRipple` passed one. It now passes a plain style, and
+  an ast-grep rule rejects a function written inline as the style of an `Animated*`
+  component.
+- A reply with a list was squeezed to the width of its title: words broke letter by
+  letter and ran out of the bubble. Lists and tables now set the bubble width.
+  Headings no longer clip, and quotes are readable in dark mode.
+- The chat list preview shows a reply without its Markdown marks.
+- Bottom sheets were solid light blue on iOS and showed a grey frame on Android.
+  Glass was drawn over an opaque sheet; the sheet is now the plain surface.
+- Changing a setting added a false "DNS query, NATIVE, 0 ms" to Logs and to its count.
+  Logs now hold only real queries, and the old false entries are dropped on load.
+- The launch screen showed the Expo template drawing on white, which flashed in dark
+  mode. It now shows the app's symbol on its own color, on both platforms.
+- Finishing the introduction a second time stacked another copy of the tabs over the
+  first. It now returns to the existing ones.
+- The chat list showed when a chat was created, not its last message. It now shows
+  the last activity and sorts by it.
+- On Android the tab bar followed the system theme, so it stayed light with the app
+  set to dark. It now uses the app's own colors.
+- Replies had more space above and below the text than sent messages, the send arrow
+  was a third of its intended size, and the transport test button touched the edges
+  of its card.
+- **Layout shift, chat list and Logs:** skeleton rows had their own sizes, so
+  the list jumped when data arrived. They now use the real rows' boxes. A chat
+  without messages has the same row height as the others.
+- **Layout shift, chat titles, previews and log rows:** long text could wrap and
+  change the row height. Titles and previews hold one line, and log text has
+  explicit line heights.
+- **Layout shift, Settings:** empty rows left stray separators in form sections,
+  and the transport result vanished during each new test, moving the sections
+  below it twice. The last result now stays, dimmed, until the next one arrives.
+- **Layout shift, site:** images declare their size, text no longer waits for
+  the script, and nothing moves on load or scroll in light or dark mode. The
+  hero also stays still when the language changes.
+- Transport test labels and the version badge were hard to read where Liquid
+  Glass is unavailable (1.8:1 on Android in dark mode); they now meet AA.
+- A first message with line breaks gave the chat a multi-line title, which could
+  push the action sheet's buttons out of view. Titles are one line and never cut
+  an emoji in half, sheet headers are capped, and sheets grow with text size.
+- On the web, the unlabeled backdrop of an open sheet could take the focus.
+- Site: captions a visitor turned off stay off after a language change, and
+  colors no longer depend on `light-dark()`, which older browsers lack.
+- The skeleton shimmer snapped back at the end of each cycle; it now reverses.
+- An untitled conversation showed the English "New Chat" in Portuguese in the
+  action sheet, the delete alert and the chat header.
+
+### Performance
+
+- The site's first load dropped from 1,361,251 to 93,811 bytes (-93%). On a
+  simulated slow 3G connection, Largest Contentful Paint went from 3.0 s to
+  2.4 s on desktop and from 28.4 s to 2.4 s on mobile. Images ship as AVIF or
+  WebP at display size and the copy no longer ships twice.
+
+### Security
+
+- The four accepted dependency advisories are fixed. One new advisory is
+  accepted: `GHSA-rwwr-mcmf-whxp` in `plist`, which only parses this repository's
+  own Xcode files at build time (recheck `2027-02-01`).
+- Rewrite the encryption-key TLA+ model. Two invariants of the old one could
+  never fail. The new one covers two writers, a reader, every keychain failure
+  and a kill at any step.
+- Check the real encryption service against that model: a `fast-check` property
+  interleaves reads, writes, keychain failures and kills, and the recorded
+  traces must be behaviors of the specification.
+
+### Removed
+
+- `src/machines/encryptionKeyMachine.ts`, a copy of the service's logic that only
+  tests used, and tests that asserted source spelling instead of behavior. The
+  behaviors only they guarded now have tests that run the code.
+- Tests that repeated the implementation, copied another test, or guarded code that
+  is gone.
+
 ## [4.5.0] - 2026-12-20
 
 Build `94` -> `95`. Staging release `v4.5.0-beta1` (production submission

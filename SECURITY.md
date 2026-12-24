@@ -44,6 +44,12 @@ subdivision flags, and `H8` split least-privilege `pages.yml` jobs) are fixed;
 remaining defense-in-depth items (`H1`, `H4`–`H7`, `H9`–`H13`) are tracked in
 the report.
 
+Release `5.0.0` (build `96`) was reviewed again by two independent models: no
+Critical or High issue. The key-handling model was rewritten because two of its
+invariants could never fail, and the real service is now checked against it. That
+work found one defect, now fixed: with two different keys on the device, history
+written with the second one was treated as corrupt. See section 9 of the report.
+
 The September 2026 audit covers native DNS parsing, encrypted-storage corruption
 handling, model-output rendering, dependency/secret checks and verification
 scripts. See `docs/technical/AUDIT-PLAN-2026-09.md` for scope and `MEMORY.md` for
@@ -68,6 +74,9 @@ The 2026-09-30 frozen installation and full verification gate pass, including
 the installed dependency controls; the audit reports zero advisories. The
 signed iOS Release build also passes. Runtime and distribution proof remain
 separate requirements; dependency checks do not establish hardware behavior.
+
+Internal TestFlight 5.0.0 (96) is processed VALID with zero strict-validation
+errors/warnings, no source maps and no ATS local-network exception.
 
 Internal TestFlight 4.4.9 (94) is processed VALID with zero strict-validation
 errors/warnings and bilingual testing notes. Its final archive/IPA has no
@@ -120,14 +129,12 @@ The 2026-09-15 pre-production review (4.4.5) closed these gaps:
   are not shared, or are immediately discarded. The app now discloses this
   uncertainty in both locales; release runbooks use conservative draft answers.
 
-- `decode-uri-component` GHSA-vcc3-ghjq-m6fr is fixed by a scoped `^0.5.0`
-  override and a one-line pnpm patch migrating `query-string` to its default
-  export. An executable Metro regression verifies the installed consumer and
-  decoder together. Four moderate advisories (`GHSA-c6wh-w8c3-cv3g`,
-  `GHSA-4x64-245j-54h4`, `GHSA-2xp8-p559-r942`, `GHSA-9j36-46c5-8qff`; test-only
-  `glob` and unreachable SVG `css-what` paths) are documented under
+- One dependency advisory is accepted: `GHSA-rwwr-mcmf-whxp` (High, `plist@3`).
+  It is reached only through Expo's config plugins at build time, where it
+  parses this repository's own Xcode files, and it is not in the app bundle. The
+  fixed `plist@5` is ESM-only and breaks its consumer. It is listed under
   `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` with recheck date
-  `2027-02-01`. `pnpm audit` exits `0` with zero Critical or High advisories.
+  `2027-02-01`; `pnpm audit` reports nothing else.
   Any suppression needs a blocker, reachability argument and recheck date in
   `pnpm-workspace.yaml`.
 - Secret scanning passes with `gitleaks detect --source . --redact --no-banner --config .gitleaks.toml`.

@@ -16,7 +16,7 @@ jest.mock("../src/i18n", () => ({
 }));
 jest.mock("../src/services/storageService", () => ({
   StorageCorruptionError: class StorageCorruptionError extends Error {},
-  StorageService: { loadChats: jest.fn(async () => []) },
+  StorageService: { loadChats: jest.fn(async () => []), createChat: jest.fn() },
 }));
 jest.mock("../src/services/dnsService", () => ({ DNSService: {} }));
 jest.mock("../src/utils/screenshotMode", () => ({
@@ -41,6 +41,34 @@ jest.mock("../src/components/skeletons/ChatListSkeleton", () => ({
   ChatListSkeleton: () => null,
 }));
 jest.mock("../src/components/EmptyState", () => ({ EmptyState: () => null }));
+
+describe("new chat", () => {
+  it("creates one chat for a double tap and stays usable after a failure", async () => {
+    const createChat = jest.mocked(StorageService.createChat);
+    createChat.mockRejectedValue(new Error("storage down"));
+    let renderer: ReactTestRenderer;
+    await act(async () => {
+      renderer = createWithSuppressedWarnings(
+        <ChatProvider>
+          <GlassChatList />
+        </ChatProvider>,
+      );
+    });
+    const tap = () =>
+      renderer!.root
+        .findAll((node) => node.props["testID"] === "chat-list-new-chat")[0]
+        ?.props["onPress"]() as Promise<void>;
+
+    await act(async () => {
+      await expect(Promise.all([tap(), tap()])).resolves.toBeDefined();
+    });
+    expect(createChat).toHaveBeenCalledTimes(1);
+
+    await act(async () => tap());
+    expect(createChat).toHaveBeenCalledTimes(2);
+    act(() => renderer!.unmount());
+  });
+});
 
 describe("chat list hydration", () => {
   it("loads storage once across list mounts and reloads only for explicit refresh", async () => {

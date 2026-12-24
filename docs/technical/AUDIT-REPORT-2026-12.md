@@ -55,7 +55,7 @@ No Critical or High vulnerabilities were found. All five confirmed defects (`F1`
 | `H10` | Info | `scripts/check-public-redaction.js` | Extend public redaction scanning to native sources, scripts, and tests. |
 | `H11` | Info | Native app config | Consider an app-switcher privacy overlay and stripping Expo dev URL schemes from release builds. |
 | `H12` | Info | `ios/DNSChat/PrivacyInfo.xcprivacy` | Reconcile declared collected data types with third-party DNS prompt forwarding when provider policy is resolved. |
-| `H13` | Info | `pnpm-workspace.yaml` | Prune unused `uuid` override (after `xcode@4.0.0`) and tighten `>=` override bounds against unintended major jumps. |
+| `H13` | Info | `pnpm-workspace.yaml` | Tighten `>=` override bounds against unintended major jumps. (The unused `uuid` override is gone in 5.0.0.) |
 
 ## 5. Verified Controls and False Positives
 
@@ -98,3 +98,30 @@ The following documented risks remain unresolved and **block App Store productio
 - `pnpm run dns:harness --message "test" --local-server`: PASS (UDP `1 ms`).
 - iOS Simulator Release and authorized physical iPhone Release (locally signed with matching wildcard profile/team/keychain group, installed in place over `4.4.9 (94)`): both confirmed `4.5.0` / `95`, `NSAllowsLocalNetworking` absent, and launched cleanly.
 - **Unverified / skipped:** `asc doctor` hung locally (cancelled); Android Release `.so` 16 KB check skipped (no local Android artifact); `marketing/video` not re-rendered.
+
+## 9. Addendum: 5.0.0 (build 96), 2026-12-24
+
+- **Scope:** `433775a..5.0.0`. Expo SDK 58, React Native 0.88 and React 19.3, the
+  UI and site rework, CI workflows and the key-handling model. Reviewed in two
+  rounds by `gpt-6.3-astra` and `claude-fable-5-2`; 0 Critical, 0 High.
+- **Advisories:** the four in section 6 are fixed by the upgrades. One is accepted
+  until `2027-02-01`: `GHSA-rwwr-mcmf-whxp` in `plist`, which only parses this
+  repository's own Xcode files at build time.
+- **`F6` (Low, `STORAGE`), fixed:** a downgrade during an unfinished key move leaves
+  two different keys. The service read with the main one only, so history written
+  with the other failed authentication and was quarantined as corrupt: the chats
+  disappeared from the list, with their ciphertext kept inside the backup. Reading
+  now tries both keys; writing still uses the main one, and neither is deleted.
+- **Formal model:** `EncryptionKeyProtection` replaces the version described in
+  section 7, together with `src/machines/encryptionKeyMachine.ts`, a copy of the
+  service that only tests used. It has two writers, one reader, failing keychain
+  calls and a kill at any step (34,737 states). Planting the old behavior violates
+  `HistoryIsReadable`, and removing the cache recheck violates `OneKeyInUse`.
+- **Conformance:** `__tests__/encryptionService.interleaving.spec.ts` runs the real
+  service with random timing, failures and kills, and `everystate conform` accepts
+  every recorded trace. The other `src/machines/` transitions remain models that
+  mirror the code; only their helpers run in production.
+- **Final delta** (`f906f62..fc958bd`): the DNS log load filter, reply styles, the
+  chat-list preview and the Android smoke script. Reviewed again in a fresh context
+  by `claude-fable-5-2`; no P0 to P2 finding.
+- **Unchanged:** the production blockers in section 8.

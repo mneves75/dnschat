@@ -1,102 +1,65 @@
-/**
- * LogsSkeleton - Loading skeleton for logs list
- *
- * Matches the Logs screen log card layout with shimmer animation.
- *
- * @see Logs.tsx for the actual component layout
- */
+/** Loading rows with the same line boxes as the Logs screen's query rows. */
 
-import React from "react";
 import { View, StyleSheet } from "react-native";
-import {
-  SkeletonBox,
-  SkeletonCard,
-  SkeletonShimmerProvider,
-} from "./SkeletonBase";
-import { LiquidGlassSpacing } from "../../ui/theme/liquidGlassSpacing";
+import { SkeletonBox, SkeletonLine, SkeletonRows } from "./SkeletonBase";
 
-interface LogsSkeletonProps {
-  /**
-   * Number of skeleton items to show
-   * @default 5
-   */
-  count?: number;
-}
-
-function LogItemSkeleton({ delay = 0 }: { delay?: number }) {
+export function LogsSkeleton({ count }: { count: number }) {
   return (
-    <SkeletonCard delay={delay} style={styles.logCard}>
-      <View style={styles.logHeader}>
-        <View style={styles.logHeaderLeft}>
-          {/* Query text */}
-          <SkeletonBox
-            width="80%"
-            height={16}
-            delay={delay + 50}
-            style={styles.queryText}
-          />
-
-          {/* Meta row: timestamp, method badge, duration */}
-          <View style={styles.logMeta}>
-            <SkeletonBox width={60} height={14} delay={delay + 100} />
-            <SkeletonBox
-              width={50}
-              height={20}
-              borderRadius={10}
-              delay={delay + 125}
-            />
-            <SkeletonBox width={40} height={14} delay={delay + 150} />
-          </View>
-        </View>
-
-        {/* Status indicator */}
-        <SkeletonBox
-          width={32}
-          height={32}
-          borderRadius={16}
-          delay={delay + 75}
+    <SkeletonRows count={count} testID="logs-skeleton">
+      <View style={styles.info}>
+        <SkeletonLine
+          width="80%"
+          textStyle={styles.queryText}
+          style={styles.query}
         />
+        <View style={styles.meta}>
+          <SkeletonLine width={60} textStyle={styles.metaText} />
+          <SkeletonLine
+            width={50}
+            textStyle={styles.methodText}
+            style={styles.method}
+          />
+          <SkeletonLine width={40} textStyle={styles.metaText} />
+        </View>
       </View>
-    </SkeletonCard>
-  );
-}
-
-export function LogsSkeleton({ count = 5 }: LogsSkeletonProps) {
-  return (
-    <SkeletonShimmerProvider>
-      <View style={styles.container} testID="logs-skeleton">
-        {Array.from({ length: count }).map((_, index) => (
-          <LogItemSkeleton key={index} delay={index * 100} />
-        ))}
-      </View>
-    </SkeletonShimmerProvider>
+      <SkeletonBox
+        width={32}
+        height={32}
+        borderRadius={16}
+        style={styles.status}
+      />
+    </SkeletonRows>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    gap: 8,
-  },
-  logCard: {
-    marginVertical: 4,
-  },
-  logHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  logHeaderLeft: {
+  info: {
     flex: 1,
     marginRight: 12,
   },
-  queryText: {
-    marginBottom: LiquidGlassSpacing.sm,
+  query: {
+    marginBottom: 8,
   },
-  logMeta: {
+  queryText: {
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  meta: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
+  metaText: {
+    fontSize: 14,
+  },
+  method: {
+    paddingVertical: 2,
+  },
+  methodText: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  status: {
+    alignSelf: "flex-start",
+  },
 });
-
-export default LogsSkeleton;

@@ -9,7 +9,6 @@ import {
   STORAGE_CONSTANTS,
 } from "../constants/appConstants";
 import { devWarn } from "../utils/devLog";
-import type { KeyLoadFlightState } from "../machines/encryptionKeyMachine";
 
 // SecureStore keys must be alphanumeric plus ., -, _ (no @ or /)
 const KEY_STORAGE_KEY = "dnschat.encryption_key";
@@ -62,7 +61,17 @@ export class EncryptionPayloadCorruptionError extends Error {
 }
 
 let cachedKey: Uint8Array | null = null;
-const keyLoadFlights: KeyLoadFlightState = {
+// A second, different key found on the device: an older build made a new one
+// while a move was unfinished. History from before that still needs it.
+let otherStoredKey: string | null = null;
+// Concurrent callers share one read flight, so key protection never interleaves
+// with itself. Creation has its own flight: a reader never receives a new key,
+// and a writer never inherits a reader's missing-key error. Modeled in
+// specs/tla/EncryptionKeyProtection.tla.
+const keyLoadFlights: {
+  readProtectInFlight: Promise<string | null> | null;
+  createKeyInFlight: Promise<Uint8Array> | null;
+} = {
   readProtectInFlight: null,
   createKeyInFlight: null,
 };
@@ -324,10 +333,12 @@ const readKeyProtectingIt = async (): Promise<string | null> => {
   decodeStoredKey(stored);
   if (staged !== null && staged !== stored) {
     // Two different keys (a downgrade during an interrupted move). Either may
-    // be the one some history needs, so neither is overwritten or deleted.
+    // be the one some history needs, so neither is overwritten or deleted, and
+    // decryptString tries both.
     devWarn(
       "[EncryptionService] Staged key differs from stored key; leaving both",
     );
+    otherStoredKey = staged;
     return stored;
   }
   if (
@@ -439,6 +450,19 @@ export const encryptString = async (plaintext: string): Promise<string> => {
   return `${ENCRYPTION_PREFIX}${bytesToHex(nonce)}:${bytesToHex(cipher)}`;
 };
 
+const decryptWithEitherKey = (
+  key: Uint8Array,
+  nonce: Uint8Array,
+  cipher: Uint8Array,
+): Uint8Array => {
+  try {
+    return gcm(key, nonce).decrypt(cipher);
+  } catch (error) {
+    if (otherStoredKey === null) throw error;
+    return gcm(decodeStoredKey(otherStoredKey), nonce).decrypt(cipher);
+  }
+};
+
 export const decryptString = async (payload: string): Promise<string> => {
   if (!payload.startsWith(ENCRYPTION_PREFIX)) {
     throw new EncryptionPayloadCorruptionError(
@@ -489,8 +513,7 @@ export const decryptString = async (payload: string): Promise<string> => {
   }
 
   try {
-    const plaintext = gcm(key, nonce).decrypt(cipher);
-    return decodeUtf8(plaintext);
+    return decodeUtf8(decryptWithEitherKey(key, nonce, cipher));
   } catch (error) {
     const cause = error instanceof Error ? error : new Error(String(error));
     throw new EncryptionPayloadCorruptionError(

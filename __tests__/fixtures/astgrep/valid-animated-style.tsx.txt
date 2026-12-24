@@ -1,0 +1,5 @@
+export const Row = () => (
+  <AnimatedPressable style={[styles.row, animatedStyle]}>
+    <Pressable style={({ pressed }) => (pressed ? styles.on : styles.off)} />
+  </AnimatedPressable>
+);

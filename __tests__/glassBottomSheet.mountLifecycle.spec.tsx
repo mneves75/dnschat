@@ -33,14 +33,12 @@ jest.mock("react-native", () => {
         interpolate = () => 0;
       },
       View: stub("Animated.View"),
-      timing: () => ({ start: noop, stop: noop }),
-      parallel: () => ({
+      timing: () => ({
         start: (callback?: (result: { finished: boolean }) => void) => {
           animationCompletions.push(callback);
         },
         stop: noop,
       }),
-      multiply: () => 0,
     },
   };
 });

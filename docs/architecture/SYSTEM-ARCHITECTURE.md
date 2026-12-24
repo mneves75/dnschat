@@ -5,8 +5,8 @@ DNS TXT query and renders the TXT response as chat output.
 
 Current stack (from `package.json`):
 
-- React Native `0.86.3` + React `19.2.3`
-- Expo SDK `57.0.x`
+- React Native `0.88.2` + React `19.3.0`
+- Expo SDK `58.1.x`
 - TypeScript `6.0.3`
 - Navigation: Expo Router (file-based routing) with native tabs and router-managed stacks
 

@@ -6,11 +6,6 @@ import {
   type DnsQueryEvent,
 } from "../../src/machines/dnsQueryMachine";
 import {
-  createInitialEncryptionKeyState,
-  transitionEncryptionKey,
-  type EncryptionKeyEvent,
-} from "../../src/machines/encryptionKeyMachine";
-import {
   createInitialStorageQueueState,
   transitionStorageQueue,
   type StorageQueueEvent,
@@ -44,7 +39,6 @@ import {
 
 // cccc-gated targets (all cognitive > 5):
 // - transitionDnsQuery (37), classifyNativeQueryError (9)
-// - transitionEncryptionKey (43)
 // - transitionStorageQueue (27)
 // - transitionDnsLogStore (39)
 // - transitionChatSession (48), selectChatAfterLoad (7)
@@ -88,45 +82,6 @@ describe("property: explicit state machine safety invariants", () => {
     ).toBe("timeout");
     expect(classifyNativeQueryError(new Error("budget"), () => true)).toBe(
       "budget",
-    );
-  });
-
-  it("EncryptionKeyProtection never loses original key or replaces over ciphertext", () => {
-    const eventArb: fc.Arbitrary<EncryptionKeyEvent> = fc.constantFrom(
-      { type: "StartReadDecrypt" },
-      { type: "FinishReadDecrypt" },
-      { type: "StartWriteEncrypt" },
-      { type: "ResolveCreate" },
-      { type: "FinishCreate" },
-      { type: "StageCopy" },
-      { type: "DeletePrimaryForReadd" },
-      { type: "ReaddDeviceOnly" },
-      { type: "RestoreFallbackOnReaddFail" },
-      { type: "WriteMarker" },
-      { type: "DeleteStaged" },
-      { type: "DowngradeOldBuildCreatesKey" },
-    );
-    fc.assert(
-      fc.property(
-        fc.constantFrom("none" as const, "legacy_k1" as const),
-        fc.boolean(),
-        fc.array(eventArb, { maxLength: 40 }),
-        (initialPrimary, hasHistory, events) => {
-          let s = createInitialEncryptionKeyState(initialPrimary, hasHistory);
-          let ok = true;
-          for (const ev of events) {
-            s = transitionEncryptionKey(s, ev);
-            ok &&=
-              !s.originalKeyExists ||
-              s.primary === "legacy_k1" ||
-              s.primary === "device_k1" ||
-              s.staged === "device_k1";
-            ok &&= !s.hasEncryptedHistory || s.primary !== "device_k2";
-          }
-          expect(ok).toBe(true);
-        },
-      ),
-      { numRuns: 200 },
     );
   });
 

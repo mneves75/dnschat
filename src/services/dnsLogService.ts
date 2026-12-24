@@ -367,9 +367,11 @@ export class DNSLogService {
         "Persisted DNS logs are not an array",
       );
     }
-    return parsed.map((candidate, index) =>
-      this.parseStoredLog(candidate, index),
-    );
+    // Versions before 5.0.0 stored each settings change as a fake native query.
+    // Only the id tells them apart: an older migration redacted their text.
+    return parsed
+      .map((candidate, index) => this.parseStoredLog(candidate, index))
+      .filter((log) => !log.id.startsWith("settings-"));
   }
 
   private static redactLegacyText(value: string): string {
@@ -859,41 +861,6 @@ export class DNSLogService {
     void this.enqueuePersistentWrite();
   }
 
-  static async recordSettingsEvent(message: string, details?: string) {
-    const timestamp = new Date();
-    const id = this.generateUniqueId("settings");
-
-    const entry: DNSLogEntry = {
-      id: this.generateUniqueId(`${id}-entry`),
-      timestamp,
-      message,
-      method: "native",
-      status: "success",
-      ...(details !== undefined ? { details } : {}),
-    };
-
-    const log: DNSQueryLog = {
-      id,
-      query: `[settings] ${message}`,
-      startTime: timestamp,
-      endTime: timestamp,
-      totalDuration: 0,
-      finalStatus: "success",
-      finalMethod: "native",
-      ...(details !== undefined ? { response: details } : {}),
-      entries: [entry],
-    };
-
-    await this.enqueuePersistentMutation(() => {
-      this.queryLogs.unshift(log);
-      if (this.queryLogs.length > MAX_LOGS) {
-        this.queryLogs = this.queryLogs.slice(0, MAX_LOGS);
-      }
-      return true;
-    });
-    this.notifyListeners();
-  }
-
   /**
    * Removes every log record of a deleted chat, including a query still in
    * flight for it, so the chat's metadata does not outlive the chat.
@@ -919,7 +886,7 @@ export class DNSLogService {
   /**
    * Drops log records whose chat no longer exists. Run after the chat list
    * loads, it also finishes a deletion that an earlier session could not
-   * persist. Records not attached to a chat (settings events) are kept.
+   * persist. Records not attached to a chat (transport tests) are kept.
    */
   static async retainChats(chatIds: ReadonlySet<string>): Promise<void> {
     const isOrphan = (log: DNSQueryLog) =>

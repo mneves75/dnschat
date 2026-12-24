@@ -17,7 +17,7 @@ Serialize native builds and device interaction. For iOS/Swift changes, verify th
 
 DNSChat sends short prompts as DNS TXT queries. No accounts, API keys or tracking; local history is encrypted. DNS itself is observable and unauthenticated.
 
-- Stack: Expo SDK 57 (`expo@57.0.34`), React Native 0.86.3, React 19.2.3, TypeScript 6, Hermes, New Architecture.
+- Stack: Expo SDK 58 (`expo@58.1.5`), React Native 0.88.2, React 19.3.0, TypeScript 6, Hermes, New Architecture.
 - Default resolver: `llm.pieter.com:53`, the only automatic-chain server. `ch.at:53` is selectable but not an automatic fallback.
 - `entry.tsx` bootstraps crypto before `expo-router/entry`; `app/_layout.tsx` owns providers and initialization.
 - Routes exist only under `app/`. `src/navigation/screens/` contains screen components consumed by routes.
@@ -52,6 +52,7 @@ DNSChat sends short prompts as DNS TXT queries. No accounts, API keys or trackin
 - Add a failing behavioral regression before a bug fix. Do not assert comments, endorsements or implementation spellings as a substitute for behavior. Keep useful native/security structural gates and prove their positive controls.
 - React Compiler stays enabled. Add manual memoization only after profiling proves a compiler bailout and a benefit.
 - Reanimated shared values use `.get()`/`.set()`. Create render-used animated values with lazy `useState`; avoid render-time ref reads. Use compiler-supported cleanup rather than `finally` blocks in component/hook code.
+- Never pass a style function to an `Animated` component; Reanimated drops it and every style with it (`project-rules/astgrep-animated-function-style.yml`).
 - Never add `react-native-reanimated/plugin`: `babel-preset-expo` already registers the worklets transform.
 - Use `useImessagePalette()`, `useResolvedColorScheme()` and `useResponsiveLayout()` for colors, theme and sizing; raw `useColorScheme()` ignores the web theme setting.
 - Use `appAlert()` instead of `Alert.alert`, which does not work on web. Preserve reduce-motion behavior, accessible labels/roles and touch targets.
@@ -75,6 +76,6 @@ Run `$autoreview` through P3 after non-trivial edits. Verify findings against re
 
 A push is not an App Store release. TestFlight requires separate authorization and `docs/App_store/Apple_App_Store/TESTFLIGHT.md`: final verified source, signed archive, IPA export, processed VALID upload, strict validation with zero errors/warnings. Use `vX.Y.Z-betaN` for staging; clean version tags require production promotion. Before production submission, run `asc validate --strict` for the exact version and verify App Privacy in an authenticated web session.
 
-Preserve the iOS SceneDelegate bridge and UIApplicationSceneManifest until Expo provides equivalent support. Do not clean-prebuild without restoring the bridge and passing `__tests__/iosSceneLifecycle.spec.ts`.
+iOS scenes belong to Expo: `SceneDelegate` subclasses `ExpoAppSceneDelegate` and `AppDelegate` provides the React Native factory. iOS 27 aborts at launch without this or `UIApplicationSceneManifest`; after any prebuild, pass `__tests__/iosSceneLifecycle.spec.ts`.
 
 Keep current release state and unresolved provider-policy/authentication decisions in `MEMORY.md` and `SECURITY.md`. Never claim production readiness from a green gate while those decisions remain unresolved.

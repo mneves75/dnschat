@@ -33,11 +33,9 @@ import {
   Platform,
   ActivityIndicator,
   AccessibilityInfo,
-  InteractionManager,
 } from "react-native";
 import type {
-  NativeSyntheticEvent,
-  TextInputContentSizeChangeEventData,
+  TextInputContentSizeChangeEvent,
   StyleProp,
   TextStyle,
 } from "react-native";
@@ -115,9 +113,9 @@ export function ChatInput({
   onHeightChange,
 }: ChatInputProps) {
   const [message, setMessage] = useState("");
-  const textInputRef = useRef<TextInput>(null);
+  const textInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const lastSendRef = useRef({ at: Number.NEGATIVE_INFINITY, text: "" });
-  const refocusTaskRef = useRef<{ cancel: () => void } | null>(null);
+  const refocusFrameRef = useRef<number | null>(null);
   const lastReportedHeightRef = useRef<number | null>(null);
   const colorScheme = useResolvedColorScheme();
   const isDark = colorScheme === "dark";
@@ -173,8 +171,9 @@ export function ChatInput({
 
   React.useEffect(() => {
     return () => {
-      refocusTaskRef.current?.cancel();
-      refocusTaskRef.current = null;
+      if (refocusFrameRef.current !== null) {
+        cancelAnimationFrame(refocusFrameRef.current);
+      }
     };
   }, []);
 
@@ -293,9 +292,7 @@ export function ChatInput({
    *
    * Performance: Runs on UI thread via Reanimated.
    */
-  const handleContentSizeChange = (
-    event: NativeSyntheticEvent<TextInputContentSizeChangeEventData>,
-  ) => {
+  const handleContentSizeChange = (event: TextInputContentSizeChangeEvent) => {
     const { height } = event.nativeEvent.contentSize;
     const constrainedHeight = Math.min(
       Math.max(height, heightConstraints.min),
@@ -348,9 +345,11 @@ export function ChatInput({
 
     // Refocus the input after sending on iOS
     if (Platform.OS === "ios") {
-      refocusTaskRef.current?.cancel();
-      refocusTaskRef.current = InteractionManager.runAfterInteractions(() => {
-        refocusTaskRef.current = null;
+      if (refocusFrameRef.current !== null) {
+        cancelAnimationFrame(refocusFrameRef.current);
+      }
+      refocusFrameRef.current = requestAnimationFrame(() => {
+        refocusFrameRef.current = null;
         textInputRef.current?.focus();
       });
     }

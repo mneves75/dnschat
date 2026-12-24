@@ -130,7 +130,7 @@ Full VoiceOver/TalkBack support with screen reader optimizations.
 
 TECHNICAL DETAILS:
 
-• Built with React Native 0.86.0 and Expo SDK 57
+• Built with React Native 0.88 and Expo SDK 58
 • React 19 with New Architecture enabled
 • Native DNS module for iOS and Android
 • Supports the LLM DNS servers llm.pieter.com and ch.at

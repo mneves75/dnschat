@@ -479,7 +479,6 @@ export function parseTXTResponse(txtRecords: string[]): string {
 
 export class DNSService {
   private static readonly DEFAULT_DNS_SERVER = DNS_CONSTANTS.DEFAULT_DNS_SERVER;
-  private static readonly DNS_PORT: number = DNS_CONSTANTS.DNS_PORT;
   private static readonly TIMEOUT = DNS_CONSTANTS.QUERY_TIMEOUT_MS;
   private static readonly MAX_RETRIES = DNS_CONSTANTS.MAX_RETRIES;
   private static readonly RETRY_DELAY = DNS_CONSTANTS.RETRY_DELAY_MS;

@@ -11,20 +11,18 @@ import React from "react";
 import {
   // react-doctor-disable-next-line react-doctor/rn-prefer-reanimated
   Animated,
+  Easing,
   Modal,
   Platform,
   StyleSheet,
   ScrollView,
   Text,
-  TouchableWithoutFeedback,
   View,
   useWindowDimensions,
 } from "react-native";
-import type { StyleProp, ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "../../i18n";
 import { useMotionReduction } from "../../context/AccessibilityContext";
-import { LiquidGlassWrapper } from "../LiquidGlassWrapper";
 import { useImessagePalette } from "../../ui/theme/imessagePalette";
 import { PressableRipple } from "../PressableRipple";
 import { CloseIcon } from "../icons/CloseIcon";
@@ -36,14 +34,9 @@ interface GlassBottomSheetProps {
   children: React.ReactNode;
   title?: string;
   subtitle?: string;
-  style?: StyleProp<ViewStyle>;
+  /** Share of the window height, before the bottom safe area. */
   height?: number;
-  dragToDismiss?: boolean;
-  disableBackdropDismiss?: boolean;
-  backdropOpacity?: number;
-  animationDuration?: number;
   showCloseButton?: boolean;
-  headerContent?: React.ReactNode;
   testID?: string;
 }
 
@@ -65,49 +58,25 @@ interface GlassActionSheetProps extends Omit<
   message?: string;
 }
 
-export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
-  visible,
-  onClose,
-  children,
-  title,
-  subtitle,
-  style,
-  height = 0.6,
-  dragToDismiss = true,
-  disableBackdropDismiss = false,
-  backdropOpacity = 1,
-  animationDuration = 300,
-  showCloseButton = true,
-  headerContent,
-  testID,
-}) => {
-  const colors = useGlassSheetColors();
-  const insets = useSafeAreaInsets();
-  const { height: screenHeight } = useWindowDimensions();
-  const { t } = useTranslation();
+// Leaving is faster than arriving: the person already decided to move on.
+const ENTER_DURATION_MS = 300;
+const EXIT_DURATION_MS = 200;
+
+/**
+ * Drives one 0..1 progress value and keeps the sheet mounted until its exit
+ * animation finishes. A closed sheet renders nothing: mounting the modal host
+ * and the dimensions subscription for hidden sheets was measurable commit cost
+ * on screens that declare several of them (e.g. GlassSettings).
+ */
+function useSheetPresentation(visible: boolean) {
   const { shouldReduceMotion } = useMotionReduction();
-  // useState initializers create each animated value once and are safe to read
-  // during render (a ref's `.current` cannot be accessed while rendering).
-  const [translateY] = React.useState(() => new Animated.Value(1000));
-  const [animatedBackdropOpacity] = React.useState(() => new Animated.Value(0));
-  const [scale] = React.useState(() => new Animated.Value(0.96));
-  const sheetRef = React.useRef<View>(null);
-  const restoreFocusRef = React.useRef<HTMLElement | null>(null);
-  const onCloseRef = React.useRef(onClose);
-  const useNativeDriver = Platform.OS !== "web";
-
-  React.useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  // A closed sheet renders nothing: mounting the modal host, the animated
-  // values and the dimensions subscription for a hidden sheet was measurable
-  // commit cost on screens that declare several sheets (e.g. GlassSettings).
+  // A useState initializer creates the value once and is safe to read during
+  // render (a ref's `.current` cannot be accessed while rendering).
+  const [progress] = React.useState(() => new Animated.Value(0));
   const [isPresented, setIsPresented] = React.useState(visible);
 
   // Present during render (React's supported "adjust state when a prop changes"
-  // path) so opening still mounts in the same commit. Hiding happens in the
-  // exit animation's completion callback below.
+  // path) so opening still mounts in the same commit.
   if (visible && !isPresented) {
     setIsPresented(true);
   }
@@ -116,263 +85,155 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
     if (!isPresented) {
       return;
     }
-
-    const duration = shouldReduceMotion ? 0 : animationDuration;
-    Animated.parallel([
-      Animated.timing(translateY, {
-        toValue: visible ? 0 : 1000,
-        duration,
-        useNativeDriver,
-      }),
-      Animated.timing(animatedBackdropOpacity, {
-        toValue: visible ? 1 : 0,
-        duration,
-        useNativeDriver,
-      }),
-      Animated.timing(scale, {
-        toValue: visible ? 1 : 0.96,
-        duration,
-        useNativeDriver,
-      }),
-    ]).start(({ finished }) => {
-      // Unmount only once the exit animation has run to completion, so an
-      // interrupted close (reopened mid-animation) never drops the sheet.
+    const duration = visible ? ENTER_DURATION_MS : EXIT_DURATION_MS;
+    Animated.timing(progress, {
+      toValue: visible ? 1 : 0,
+      duration: shouldReduceMotion ? 0 : duration,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== "web",
+    }).start(({ finished }) => {
+      // An interrupted close (reopened mid-animation) never drops the sheet.
       if (finished && !visible) {
         setIsPresented(false);
       }
     });
-  }, [
-    animatedBackdropOpacity,
-    animationDuration,
-    isPresented,
-    scale,
-    shouldReduceMotion,
-    translateY,
-    useNativeDriver,
-    visible,
-  ]);
+  }, [isPresented, progress, shouldReduceMotion, visible]);
 
-  const handleBackdropPress = () => {
-    if (!disableBackdropDismiss) {
-      onClose();
-    }
-  };
+  return { isPresented, progress };
+}
 
-  const sheetHeight = screenHeight * Math.max(0.1, Math.min(1, height));
-  const backdropStyle = {
-    opacity: Animated.multiply(animatedBackdropOpacity, backdropOpacity),
-    backgroundColor: colors.backdrop,
-  };
-  const webDialogProps =
-    Platform.OS === "web"
-      ? ({
-          role: "dialog",
-          "aria-modal": true,
-          tabIndex: -1,
-        } as const)
-      : {};
+function SheetHeader({
+  title,
+  subtitle,
+  onClose,
+}: {
+  title?: string | undefined;
+  subtitle?: string | undefined;
+  onClose?: (() => void) | undefined;
+}) {
+  const colors = useGlassSheetColors();
+  const { t } = useTranslation();
 
-  React.useEffect(() => {
-    if (
-      Platform.OS !== "web" ||
-      !visible ||
-      typeof document === "undefined" ||
-      typeof requestAnimationFrame === "undefined"
-    ) {
-      return;
-    }
+  return (
+    <View style={[styles.header, { borderBottomColor: colors.separator }]}>
+      <View style={styles.headerText}>
+        {Boolean(title) && (
+          <Text
+            accessibilityRole="header"
+            numberOfLines={2}
+            style={[styles.title, { color: colors.textPrimary }]}
+          >
+            {title}
+          </Text>
+        )}
+        {Boolean(subtitle) && (
+          <Text
+            numberOfLines={3}
+            style={[styles.subtitle, { color: colors.textSecondary }]}
+          >
+            {subtitle}
+          </Text>
+        )}
+      </View>
+      {onClose && (
+        <PressableRipple
+          style={[
+            styles.closeButton,
+            { backgroundColor: colors.closeButtonBackground },
+          ]}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel={t("common.close")}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          variant="icon"
+          borderless
+          rippleRadius={22}
+        >
+          <CloseIcon size={16} color={colors.actionDefault} />
+        </PressableRipple>
+      )}
+    </View>
+  );
+}
 
-    const focusableSelector = [
-      "button",
-      "[href]",
-      "input",
-      "select",
-      "textarea",
-      '[tabindex]:not([tabindex="-1"])',
-    ].join(",");
-    const getSheetElement = () =>
-      sheetRef.current as unknown as HTMLElement | null;
-    const getFocusableElements = () => {
-      const sheetElement = getSheetElement();
-      if (!sheetElement?.querySelectorAll) return [];
-      return Array.from(
-        sheetElement.querySelectorAll<HTMLElement>(focusableSelector),
-      ).filter(
-        (element) =>
-          !element.hasAttribute("disabled") &&
-          element.getAttribute("aria-hidden") !== "true",
-      );
-    };
-
-    restoreFocusRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-
-    const focusSheet = () => {
-      const focusTargets = getFocusableElements();
-      const sheetElement = getSheetElement();
-      (focusTargets[0] ?? sheetElement)?.focus?.();
-    };
-
-    const frameId = requestAnimationFrame(focusSheet);
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        if (!disableBackdropDismiss) {
-          onCloseRef.current();
-        }
-        return;
-      }
-
-      if (event.key !== "Tab") {
-        return;
-      }
-
-      const focusTargets = getFocusableElements();
-      if (focusTargets.length === 0) {
-        event.preventDefault();
-        getSheetElement()?.focus?.();
-        return;
-      }
-
-      const first = focusTargets[0];
-      const last = focusTargets[focusTargets.length - 1];
-      if (!first || !last) {
-        return;
-      }
-
-      const active = document.activeElement;
-      if (event.shiftKey && active === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      cancelAnimationFrame(frameId);
-      document.removeEventListener("keydown", handleKeyDown);
-      restoreFocusRef.current?.focus?.();
-      restoreFocusRef.current = null;
-    };
-  }, [disableBackdropDismiss, visible]);
+export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
+  visible,
+  onClose,
+  children,
+  title,
+  subtitle,
+  height = 0.6,
+  showCloseButton = true,
+  testID,
+}) => {
+  const colors = useGlassSheetColors();
+  const insets = useSafeAreaInsets();
+  const { height: screenHeight, fontScale } = useWindowDimensions();
+  const { isPresented, progress } = useSheetPresentation(visible);
 
   if (!isPresented) {
     return null;
   }
 
+  // Larger text needs a taller sheet; past the cap the content scrolls.
+  const share = Math.min(0.85, height * Math.max(1, fontScale));
+  const sheetHeight = screenHeight * share + insets.bottom;
+  // Travel exactly one sheet height, so tall windows never clip the start of
+  // the slide the way a fixed offset did.
+  const translateY = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [sheetHeight, 0],
+  });
+
   return (
     <Modal
-      visible={isPresented}
+      visible
       transparent
       animationType="none"
       statusBarTranslucent
-      onRequestClose={disableBackdropDismiss ? () => {} : onClose}
+      onRequestClose={onClose}
       accessibilityViewIsModal
     >
-      <TouchableWithoutFeedback onPress={handleBackdropPress}>
-        <Animated.View
-          style={[styles.backdrop, backdropStyle]}
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
-      </TouchableWithoutFeedback>
+      {/* A touchable would be focusable on the web, and the Modal moves focus to
+          the first element that accepts it. */}
+      <Animated.View
+        testID="sheet-backdrop"
+        onStartShouldSetResponder={() => true}
+        onResponderRelease={onClose}
+        style={[
+          styles.backdrop,
+          { opacity: progress, backgroundColor: colors.backdrop },
+        ]}
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      />
 
       <Animated.View
-        ref={sheetRef}
-        {...webDialogProps}
         style={[
           styles.sheetContainer,
           {
             backgroundColor: colors.sheetBackground,
             borderTopColor: colors.sheetBorder,
-            height: sheetHeight + insets.bottom,
-            transform: [{ translateY }, { scale }],
+            height: sheetHeight,
+            transform: [{ translateY }],
           },
-          style,
         ]}
       >
-        <LiquidGlassWrapper
-          variant="prominent"
-          shape="roundedRect"
-          cornerRadius={16}
-          enableContainer
-          style={styles.sheetContent}
+        <SheetHeader
+          title={title}
+          subtitle={subtitle}
+          onClose={showCloseButton ? onClose : undefined}
+        />
+        <ScrollView
+          testID={testID}
+          style={styles.content}
+          contentContainerStyle={styles.contentContainer}
+          keyboardShouldPersistTaps="handled"
         >
-          {dragToDismiss && (
-            <View style={styles.handleContainer} accessible={false}>
-              <View
-                style={[styles.handle, { backgroundColor: colors.handle }]}
-              />
-            </View>
-          )}
-
-          {Boolean(title || subtitle || showCloseButton || headerContent) && (
-            <View
-              style={[styles.header, { borderBottomColor: colors.separator }]}
-            >
-              {headerContent || (
-                <>
-                  <View style={styles.headerText}>
-                    {Boolean(title) && (
-                      <Text
-                        accessibilityRole="header"
-                        style={[styles.title, { color: colors.textPrimary }]}
-                      >
-                        {title}
-                      </Text>
-                    )}
-                    {Boolean(subtitle) && (
-                      <Text
-                        style={[
-                          styles.subtitle,
-                          { color: colors.textSecondary },
-                        ]}
-                      >
-                        {subtitle}
-                      </Text>
-                    )}
-                  </View>
-
-                  {showCloseButton && (
-                    <PressableRipple
-                      style={[
-                        styles.closeButton,
-                        { backgroundColor: colors.closeButtonBackground },
-                      ]}
-                      onPress={onClose}
-                      accessibilityRole="button"
-                      accessibilityLabel={t("common.close")}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      variant="icon"
-                      borderless
-                      rippleRadius={22}
-                    >
-                      <CloseIcon size={16} color={colors.actionDefault} />
-                    </PressableRipple>
-                  )}
-                </>
-              )}
-            </View>
-          )}
-
-          <ScrollView
-            testID={testID}
-            style={styles.content}
-            contentContainerStyle={styles.contentContainer}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {children}
-          </ScrollView>
-          <View style={{ height: insets.bottom }} />
-        </LiquidGlassWrapper>
+          {children}
+        </ScrollView>
+        <View style={{ height: insets.bottom }} />
       </Animated.View>
     </Modal>
   );
@@ -474,7 +335,6 @@ function useGlassSheetColors() {
     backdrop: isDark ? "rgba(0, 0, 0, 0.6)" : "rgba(0, 0, 0, 0.4)",
     sheetBackground: palette.backgroundSecondary,
     sheetBorder: palette.separator,
-    handle: palette.textTertiary,
     textPrimary: palette.textPrimary,
     textSecondary: palette.textSecondary,
     actionDefault: palette.userBubble,
@@ -505,19 +365,6 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
-  },
-  sheetContent: {
-    flex: 1,
-    backgroundColor: "transparent",
-  },
-  handleContainer: {
-    paddingVertical: 8,
-    alignItems: "center",
-  },
-  handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
   },
   header: {
     flexDirection: "row",

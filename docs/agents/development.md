@@ -51,7 +51,7 @@ for setup/diagnostics; use Argent for app interaction.
 
 ## Short feedback loop
 
-`patches/expo-haptics@57.0.3.patch` adds the hardware availability probe used by
+`patches/expo-haptics@58.0.8.patch` adds the hardware availability probe used by
 the app's haptics guard. It returns false on simulators and queries
 `CHHapticEngine.capabilitiesForHardware().supportsHaptics` on hardware without
 creating an engine or feedback generator. A dependency refresh and native
@@ -129,7 +129,7 @@ to eliminate vulnerable rubyzip; screenshot assets under `ios/fastlane/` are
 retained metadata. Use Xcode and `asc` for the documented release process.
 
 Confirm the selected toolchain with `xcode-select -p` and `xcodebuild -version`
-before a native build; Xcode 27.0 (iOS 27 SDK) built SDK 57.0.24 on 2026-09-23. Release
+before a native build; CI uses Xcode 27.3. Release
 uploads need stable Xcode: when `xcode-select` points at a beta, prefix the
 build with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`, and run
 the gates with the Node major in `.node-version`.
@@ -146,13 +146,22 @@ asc doctor
 Precompiled Expo pods can be incompatible with a newer Swift compiler. Read the
 actual error; if needed, install source pods with
 `EXPO_USE_PRECOMPILED_MODULES=0 pod install` in `ios/`, then restore and verify the
-committed precompiled pod state after the build. Never clean-prebuild away the
-local SceneDelegate bridge. Check resolver copies with
+committed precompiled pod state after the build. After any prebuild, run
+`__tests__/iosSceneLifecycle.spec.ts`. Check resolver copies with
 `pnpm run verify:dnsresolver-sync` and pods with `pnpm run verify:ios-pods`.
 
 Android CI builds both `:app:assembleDebug` and `:app:assembleRelease` with JDK 17,
-then checks 16KB alignment. A signed or unsigned successful archive is compilation
-evidence; it does not prove process survival, interactions or store acceptance.
+then checks 16KB alignment. iOS CI (`ios.yml`) archives the Release app for the
+simulator and, unsigned, for devices when native inputs change. Both keep the build as an artifact for
+3 days, so a loaded or full machine can still run the exact build:
+`gh run download <run> -n ios-simulator-release` (also
+`ios-device-release` and `android-release-unsigned`). A simulator app built with
+`CODE_SIGNING_ALLOWED=NO` cannot use the keychain, so it cannot save chats. The
+`android-smoke` job installs the release APK on an emulator, walks the main screens
+and uploads `android-screenshots`; run `node scripts/android-smoke.js <signed.apk> <dir>`
+to repeat it on a local emulator with a fresh install. A signed or unsigned
+successful archive is compilation evidence; it does not prove process survival,
+interactions or store acceptance.
 
 For signed exports, an `exportArchive Copy failed` error may come from Homebrew
 rsync shadowing Apple's binary; inspect the distribution log and use

@@ -7,9 +7,12 @@ import {
 import { ThemeProvider } from "expo-router/react-navigation";
 import * as SplashScreen from "expo-splash-screen";
 import * as React from "react";
-import { Appearance, Platform } from "react-native";
+import { Appearance, Platform, StatusBar } from "react-native";
 import { KeyboardProvider } from "react-native-keyboard-controller";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import {
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { ErrorBoundary } from "../src/components/ErrorBoundary";
 import { HapticsConfigurator } from "../src/components/HapticsConfigurator";
 import { AccessibilityProvider } from "../src/context/AccessibilityContext";
@@ -35,7 +38,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 function RootLayoutContent() {
   const { hasCompletedOnboarding, loading } = useOnboarding();
   const { themePreference } = useSettings();
-  const { replace } = useRouter();
+  const { dismissTo, replace } = useRouter();
   const segments = useSegments();
   const rootNavigationState = useRootNavigationState();
 
@@ -54,6 +57,7 @@ function RootLayoutContent() {
 
   const colorScheme = useResolvedColorScheme();
   const isDark = colorScheme === "dark";
+  const insets = useSafeAreaInsets();
   const palette = useImessagePalette();
   const navigationTheme = createNavigationTheme(palette, isDark);
   const [hasSettledInitialRoute, setHasSettledInitialRoute] =
@@ -95,13 +99,15 @@ function RootLayoutContent() {
       return;
     }
 
+    // Returns to the tabs already in the stack, if any, instead of adding a copy.
     if (hasCompletedOnboarding && inOnboarding) {
-      replace("/(tabs)");
+      dismissTo("/(tabs)");
     }
   }, [
     hasCompletedOnboarding,
     loading,
     rootNavigationState?.key,
+    dismissTo,
     replace,
     segments,
   ]);
@@ -141,7 +147,19 @@ function RootLayoutContent() {
         contentStyle: { backgroundColor: palette.background },
       }}
     >
-      <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "" }} />
+      {/* Android draws edge to edge and the tabs have no header, so their content
+          starts below the status bar here. iOS insets the scroll views itself. */}
+      <Stack.Screen
+        name="(tabs)"
+        options={{
+          headerShown: false,
+          title: "",
+          contentStyle: {
+            backgroundColor: palette.background,
+            paddingTop: Platform.OS === "android" ? insets.top : 0,
+          },
+        }}
+      />
       <Stack.Screen
         name="onboarding"
         options={{ headerShown: false, title: "" }}
@@ -162,7 +180,12 @@ function RootLayoutContent() {
     </Stack>
   );
 
-  return <ThemeProvider value={navigationTheme}>{stack}</ThemeProvider>;
+  return (
+    <ThemeProvider value={navigationTheme}>
+      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
+      {stack}
+    </ThemeProvider>
+  );
 }
 
 export default function RootLayout() {

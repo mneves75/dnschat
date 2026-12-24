@@ -1,0 +1,96 @@
+name: ios
+
+# Compiles the Release app for the simulator and, unsigned, for devices. Runs only
+# when something that reaches the native build changes, so other pull requests do
+# not wait for it.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/ios.yml"
+      - "ios/**"
+      - "modules/**"
+      - "patches/**"
+      - "plugins/**"
+      - "app.json"
+      - "package.json"
+      - "pnpm-lock.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: simulator
+            destination: generic/platform=iOS Simulator
+            # "Sign to Run Locally" needs no account and links in the entitlements
+            # without which the simulator refuses the keychain.
+            signing: CODE_SIGN_IDENTITY=-
+          - name: device
+            destination: generic/platform=iOS
+            signing: CODE_SIGNING_ALLOWED=NO
+    name: ${{ matrix.name }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      SKIP_IOS_POD_INSTALL: "1"
+      USE_CCACHE: "0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Before setup-node: its pnpm cache asks pnpm for the store path.
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: corepack pnpm install --frozen-lockfile
+
+      # Fails if Podfile.lock does not match the installed packages.
+      - name: Install pods
+        working-directory: ios
+        run: pod install --deployment
+
+      - name: Archive
+        env:
+          DESTINATION: ${{ matrix.destination }}
+          SIGNING: ${{ matrix.signing }}
+        run: >-
+          xcodebuild -quiet
+          -workspace ios/DNSChat.xcworkspace
+          -scheme DNSChat
+          -configuration Release
+          -destination "$DESTINATION"
+          -derivedDataPath "$RUNNER_TEMP/derived"
+          -archivePath "$RUNNER_TEMP/DNSChat.xcarchive"
+          ARCHS=arm64
+          "$SIGNING"
+          archive
+
+      # A tar keeps the executable bits that artifact zips drop.
+      - name: Pack the archive
+        run: tar -czf "$RUNNER_TEMP/DNSChat.xcarchive.tgz" -C "$RUNNER_TEMP" DNSChat.xcarchive
+
+      - name: Upload the archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-${{ matrix.name }}-release
+          path: ${{ runner.temp }}/DNSChat.xcarchive.tgz
+          retention-days: 3

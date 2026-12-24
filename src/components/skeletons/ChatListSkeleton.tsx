@@ -1,108 +1,62 @@
-/**
- * ChatListSkeleton - Loading skeleton for chat list
- *
- * Matches the GlassChatList item layout with shimmer animation.
- *
- * @see GlassChatList.tsx for the actual component layout
- */
+/** Loading rows with the same line boxes as GlassChatList's chat rows. */
 
-import React from "react";
 import { View, StyleSheet } from "react-native";
-import {
-  SkeletonBox,
-  SkeletonText,
-  SkeletonCard,
-  SkeletonShimmerProvider,
-} from "./SkeletonBase";
-import { LiquidGlassSpacing } from "../../ui/theme/liquidGlassSpacing";
+import { useTypography } from "../../ui/hooks/useTypography";
+import { SkeletonBox, SkeletonLine, SkeletonRows } from "./SkeletonBase";
 
-interface ChatListSkeletonProps {
-  /**
-   * Number of skeleton items to show
-   * @default 5
-   */
-  count?: number;
-}
+export function ChatListSkeleton({ count }: { count: number }) {
+  const typography = useTypography();
 
-function ChatItemSkeleton({ delay = 0 }: { delay?: number }) {
   return (
-    <SkeletonCard delay={delay} style={styles.chatItem}>
-      <View style={styles.chatContent}>
-        {/* Chat Info */}
-        <View style={styles.chatInfo}>
-          {/* Title */}
-          <SkeletonBox
-            width="70%"
-            height={17}
-            delay={delay + 50}
-            style={styles.titleSkeleton}
+    <SkeletonRows count={count} testID="chat-list-skeleton">
+      <View style={styles.info}>
+        <SkeletonLine
+          width="70%"
+          textStyle={typography.headline}
+          style={styles.title}
+        />
+        <SkeletonLine
+          width="90%"
+          textStyle={typography.subheadline}
+          style={styles.preview}
+        />
+        <View style={styles.meta}>
+          <SkeletonLine width={88} textStyle={typography.caption1} />
+          <SkeletonLine
+            width={80}
+            textStyle={styles.badgeText}
+            style={styles.badge}
           />
-
-          {/* Preview text */}
-          <SkeletonText
-            lines={2}
-            lineHeight={15}
-            lineGap={6}
-            width="100%"
-            staggerDelay={50}
-            shortLastLine
-          />
-
-          {/* Meta row */}
-          <View style={styles.metaRow}>
-            <SkeletonBox width={60} height={13} delay={delay + 150} />
-            <SkeletonBox
-              width={80}
-              height={18}
-              borderRadius={9}
-              delay={delay + 200}
-            />
-          </View>
         </View>
-
-        {/* Chevron */}
-        <SkeletonBox width={10} height={18} delay={delay + 100} />
       </View>
-    </SkeletonCard>
-  );
-}
-
-export function ChatListSkeleton({ count = 5 }: ChatListSkeletonProps) {
-  return (
-    <SkeletonShimmerProvider>
-      <View style={styles.container} testID="chat-list-skeleton">
-        {Array.from({ length: count }).map((_, index) => (
-          <ChatItemSkeleton key={index} delay={index * 100} />
-        ))}
-      </View>
-    </SkeletonShimmerProvider>
+      <SkeletonBox width={10} height={16} style={styles.chevron} />
+    </SkeletonRows>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    gap: 8,
-  },
-  chatItem: {
-    marginVertical: 4,
-  },
-  chatContent: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  chatInfo: {
+  info: {
     flex: 1,
-    marginRight: 12,
   },
-  titleSkeleton: {
-    marginBottom: LiquidGlassSpacing.xs,
+  title: {
+    marginBottom: 4,
   },
-  metaRow: {
+  preview: {
+    marginBottom: 8,
+  },
+  meta: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginTop: LiquidGlassSpacing.sm,
+  },
+  badge: {
+    paddingVertical: 2,
+  },
+  badgeText: {
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  chevron: {
+    marginLeft: 12,
   },
 });
-
-export default ChatListSkeleton;

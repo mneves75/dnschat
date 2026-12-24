@@ -1,40 +1,11 @@
-const {
-  withAppDelegate,
-  withDangerousMod,
-  withInfoPlist,
-  withPlugins,
-} = require("@expo/config-plugins");
+const { withDangerousMod, withPlugins } = require("@expo/config-plugins");
 const path = require("path");
 const fs = require("fs");
 
 const DNSJAVA_MIN_VERSION = "3.6.2";
-const iosSceneDelegateTemplate = fs.readFileSync(
-  path.join(__dirname, "templates", "ios", "SceneDelegate.swift"),
-  "utf8",
-);
 
 const withDNSNativeModule = (config) => {
   return withPlugins(config, [
-    (config) => {
-      config = withInfoPlist(config, (config) => {
-        config.modResults = applyIosSceneManifestPolicy(config.modResults);
-        return config;
-      });
-
-      return withAppDelegate(config, (config) => {
-        if (config.modResults.language !== "swift") {
-          throw new Error(
-            "DNSChat's iOS scene lifecycle requires a Swift AppDelegate",
-          );
-        }
-
-        config.modResults.contents = applyIosAppDelegateScenePolicy(
-          config.modResults.contents,
-        );
-        return config;
-      });
-    },
-
     // iOS native module integration
     (config) =>
       withDangerousMod(config, [
@@ -320,47 +291,6 @@ function compareVersions(left, right) {
   return leftVersion.isPrerelease ? -1 : 1;
 }
 
-function applyIosSceneManifestPolicy(infoPlist) {
-  return {
-    ...infoPlist,
-    UIApplicationSceneManifest: {
-      UIApplicationSupportsMultipleScenes: false,
-      UISceneConfigurations: {
-        UIWindowSceneSessionRoleApplication: [
-          {
-            UISceneConfigurationName: "Default Configuration",
-            UISceneDelegateClassName: "$(PRODUCT_MODULE_NAME).SceneDelegate",
-          },
-        ],
-      },
-    },
-  };
-}
-
-function applyIosAppDelegateScenePolicy(content) {
-  let next = content;
-
-  if (!next.includes("internal import ExpoModulesCore")) {
-    next = next.replace(
-      "internal import Expo\n",
-      "internal import Expo\ninternal import ExpoModulesCore\n",
-    );
-  }
-
-  next = next.replace(
-    /\n#if os\(iOS\) \|\| os\(tvOS\)\n[\s\S]*?factory\.startReactNative\([\s\S]*?\n#endif\n/,
-    "\n",
-  );
-
-  if (
-    !next.includes("class SceneDelegate: UIResponder, UIWindowSceneDelegate")
-  ) {
-    next = next.trimEnd() + "\n\n" + iosSceneDelegateTemplate.trim() + "\n";
-  }
-
-  return next;
-}
-
 function rewriteNamedBlock(content, blockName, rewriter) {
   const headerRegex = new RegExp(`\\b${blockName}\\s*\\{`);
   const headerMatch = headerRegex.exec(content);
@@ -546,8 +476,6 @@ module.exports.__test__ = {
   applyMainApplicationKotlinPolicy,
   applyMainApplicationJavaPolicy,
   applyIosProjectVersionPolicy,
-  applyIosSceneManifestPolicy,
-  applyIosAppDelegateScenePolicy,
   compareVersions,
   rewriteNamedBlock,
 };

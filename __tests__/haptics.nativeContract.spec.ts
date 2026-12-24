@@ -24,7 +24,7 @@ describe("installed Expo haptics capability contract", () => {
           if (name === "./ExpoHaptics")
             return { __esModule: true, default: native };
           if (name === "./Haptics.types") return {};
-          if (name === "expo-modules-core")
+          if (name === "expo" || name === "expo-modules-core")
             return { Platform: { OS: "ios" }, UnavailabilityError: Error };
           throw new Error(`Unexpected haptics dependency ${name}`);
         },

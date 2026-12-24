@@ -225,7 +225,8 @@ export const GlassFormSection: React.FC<GlassFormSectionProps> = ({
   style,
 }) => {
   const colors = useGlassColors();
-  const hasChildren = React.Children.count(children) > 0;
+  // toArray drops null and false, so a hidden row leaves no stray separator.
+  const rows = React.Children.toArray(children);
 
   return (
     <View style={[styles.sectionContainer, style]}>
@@ -240,17 +241,17 @@ export const GlassFormSection: React.FC<GlassFormSectionProps> = ({
         </View>
       )}
 
-      {hasChildren && (
+      {rows.length > 0 && (
         <View
           style={[
             styles.sectionContent,
             { backgroundColor: colors.backgroundSecondary },
           ]}
         >
-          {React.Children.map(children, (child, index) => (
+          {rows.map((child, index) => (
             <React.Fragment key={index}>
               {child}
-              {index < React.Children.count(children) - 1 && (
+              {index < rows.length - 1 && (
                 <View
                   style={[
                     styles.separator,

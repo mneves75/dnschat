@@ -276,6 +276,22 @@ describe("accessibility action coverage", () => {
       );
     });
 
+    it.each([
+      ["[docs](https://example.com/a)", false],
+      ["Write to mailto:help@example.com", false],
+      ["Plain reply about https", true],
+      ["[local](http://192.168.0.1)", true],
+    ])(
+      "collapses %p into one element only without a link: %p",
+      async (content, collapsed) => {
+        // VoiceOver cannot reach a link inside a bubble that is one element.
+        const tree = await renderBubble(message({ content }));
+        const { accessible, accessibilityLabel } = bubble(tree).props;
+        expect(accessible).toBe(collapsed);
+        expect(accessibilityLabel !== undefined).toBe(collapsed);
+      },
+    );
+
     it("announces and copies a failed reply as the localized error, not the stored diagnostic", async () => {
       // Found on Android: TalkBack read "Error: All 3 DNS transports failed for
       // llm.pieter.com:53 ..." in English while the bubble showed localized copy.
@@ -302,16 +318,6 @@ describe("accessibility action coverage", () => {
       expect(node.props["accessibilityHint"]).toBe("Message is loading");
       expect(node.props["accessibilityActions"]).toBeUndefined();
       expect(node.props["onAccessibilityAction"]).toBeUndefined();
-    });
-
-    it("stops grouping the bubble when its markdown exposes a link, so the link stays focusable", async () => {
-      const tree = await renderBubble(
-        message({ content: "See [docs](https://example.com)" }),
-      );
-      const node = bubble(tree);
-
-      expect(node.props["accessible"]).toBe(false);
-      expect(node.props["accessibilityLabel"]).toBeUndefined();
     });
   });
 

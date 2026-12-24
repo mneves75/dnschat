@@ -10,22 +10,22 @@
     "render:launch": "remotion render src/index.ts DNSChatLaunch out/dnschat-launch.mp4 --codec=h264 --audio-codec=aac --crf=22 --overwrite",
     "render:tutorial": "remotion render src/index.ts DNSChatTutorial out/dnschat-tutorial.mp4 --codec=h264 --audio-codec=aac --crf=22 --overwrite",
     "render": "pnpm run render:launch && pnpm run render:tutorial",
-    "still:launch": "remotion still src/index.ts DNSChatLaunch out/dnschat-launch-poster.png --frame=825 --overwrite",
-    "still:tutorial": "remotion still src/index.ts DNSChatTutorial out/dnschat-tutorial-poster.png --frame=60 --overwrite",
+    "still:launch": "remotion still src/index.ts DNSChatLaunch out/dnschat-launch-poster.webp --image-format=webp --scale=0.6666667 --frame=825 --overwrite",
+    "still:tutorial": "remotion still src/index.ts DNSChatTutorial out/dnschat-tutorial-poster.webp --image-format=webp --scale=0.6666667 --frame=60 --overwrite",
     "stills": "pnpm run still:launch && pnpm run still:tutorial",
     "generate:sfx": "node scripts/generate-sfx.mjs"
   },
   "dependencies": {
-    "@remotion/cli": "4.0.518",
-    "@remotion/media": "4.0.518",
-    "@remotion/transitions": "4.0.518",
-    "react": "19.2.3",
-    "react-dom": "19.2.3",
-    "remotion": "4.0.518"
+    "@remotion/cli": "4.0.551",
+    "@remotion/media": "4.0.551",
+    "@remotion/transitions": "4.0.551",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "remotion": "4.0.551"
   },
   "devDependencies": {
-    "@types/react": "19.2.10",
-    "@types/react-dom": "19.2.3",
+    "@types/react": "~19.3.0",
+    "@types/react-dom": "~19.3.0",
     "typescript": "~6.0.3"
   },
   "engines": {

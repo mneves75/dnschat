@@ -12,11 +12,6 @@ import {
   transitionDnsQuery,
 } from "../src/machines/dnsQueryMachine";
 import {
-  ENCRYPTION_KEY_SPEC,
-  createInitialEncryptionKeyState,
-  transitionEncryptionKey,
-} from "../src/machines/encryptionKeyMachine";
-import {
   STORAGE_QUEUE_SPEC,
   createInitialStorageQueueState,
   transitionStorageQueue,
@@ -127,30 +122,6 @@ describeIfEverystate(
         transitionDnsQuery(s, { type: "AppForeground" }, limits);
       });
       const res = checkConformance(tmpDir, "dns-query", DNS_QUERY_SPEC, trace);
-      expect({ status: res.status, stderr: res.stderr }).toEqual({
-        status: 0,
-        stderr: "",
-      });
-    });
-
-    it("EncryptionKeyProtection conforms through device-only key upgrade", () => {
-      const init = createInitialEncryptionKeyState("legacy_k1", true);
-      const trace = recordTrace(ENCRYPTION_KEY_SPEC, init, () => {
-        let s = init;
-        s = transitionEncryptionKey(s, { type: "StartReadDecrypt" });
-        s = transitionEncryptionKey(s, { type: "FinishReadDecrypt" });
-        s = transitionEncryptionKey(s, { type: "StageCopy" });
-        s = transitionEncryptionKey(s, { type: "DeletePrimaryForReadd" });
-        s = transitionEncryptionKey(s, { type: "ReaddDeviceOnly" });
-        s = transitionEncryptionKey(s, { type: "WriteMarker" });
-        transitionEncryptionKey(s, { type: "DeleteStaged" });
-      });
-      const res = checkConformance(
-        tmpDir,
-        "enc-key",
-        ENCRYPTION_KEY_SPEC,
-        trace,
-      );
       expect({ status: res.status, stderr: res.stderr }).toEqual({
         status: 0,
         stderr: "",

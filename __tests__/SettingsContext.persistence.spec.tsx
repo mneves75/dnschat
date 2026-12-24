@@ -3,7 +3,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act } from "react-test-renderer";
 import { SettingsProvider, useSettings } from "../src/context/SettingsContext";
 import { createWithSuppressedWarnings } from "./utils/reactTestRenderer";
-import { DNSLogService } from "../src/services/dnsLogService";
 
 jest.mock("@react-native-async-storage/async-storage", () => ({
   getItem: jest.fn(),
@@ -12,12 +11,6 @@ jest.mock("@react-native-async-storage/async-storage", () => ({
 
 jest.mock("expo-localization", () => ({
   getLocales: jest.fn(() => [{ languageTag: "en-US", languageCode: "en" }]),
-}));
-
-jest.mock("../src/services/dnsLogService", () => ({
-  DNSLogService: {
-    recordSettingsEvent: jest.fn(async () => undefined),
-  },
 }));
 
 const mockAsyncStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage>;
@@ -173,17 +166,15 @@ describe("SettingsProvider persistence", () => {
     expect(JSON.parse(lastPayload).enableMockDNS).toBe(true);
   });
 
-  it("does not persist rejected DNS server input verbatim in settings logs", async () => {
+  it("rejects a DNS server outside the allowlist and stores nothing", async () => {
     const settings = await renderProvider();
-    const rejectedInput = "internal.secret.example";
+    mockAsyncStorage.setItem.mockClear();
 
-    await expect(settings.updateDnsServer(rejectedInput)).rejects.toThrow(
-      "DNS server not allowed",
-    );
+    await expect(
+      settings.updateDnsServer("internal.secret.example"),
+    ).rejects.toThrow("DNS server not allowed");
 
-    const recordSettingsEvent = DNSLogService.recordSettingsEvent as jest.Mock;
-    const serializedCalls = JSON.stringify(recordSettingsEvent.mock.calls);
-    expect(serializedCalls).toContain("DNS server validation failed");
-    expect(serializedCalls).not.toContain(rejectedInput);
+    expect(mockAsyncStorage.setItem).not.toHaveBeenCalled();
+    expect(latestSettings?.dnsServer).toBe("llm.pieter.com");
   });
 });

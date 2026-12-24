@@ -1,0 +1,66 @@
+diff --git a/build/Haptics.d.ts b/build/Haptics.d.ts
+index f524e69aea46ec4b91b616fc0ab7ad4b7963a98a..3bf27d3c28c14398fd5a69da5579ea6ffdfaa4d7 100644
+--- a/build/Haptics.d.ts
++++ b/build/Haptics.d.ts
+@@ -1,4 +1,6 @@
+ import { NotificationFeedbackType, ImpactFeedbackStyle, AndroidHaptics } from './Haptics.types';
++/** Returns the iOS hardware capability without creating a feedback generator. */
++export declare function isAvailableAsync(): Promise<boolean>;
+ /**
+  * The kind of notification response used in the feedback.
+  * @param type A notification feedback type that on Android is simulated using [`Vibrator`](https://developer.android.com/reference/android/os/Vibrator)
+diff --git a/build/Haptics.js b/build/Haptics.js
+index fcd7f073334c70684e7628e27b858a575acc3bdc..81dd166a097777ed57f46b1959fd922e12eb6546 100644
+--- a/build/Haptics.js
++++ b/build/Haptics.js
+@@ -1,6 +1,11 @@
+ import { Platform, UnavailabilityError } from 'expo';
+ import ExpoHaptics from './ExpoHaptics';
+ import { NotificationFeedbackType, ImpactFeedbackStyle, AndroidHaptics } from './Haptics.types';
++/** Returns the iOS hardware capability without creating a feedback generator. */
++export async function isAvailableAsync() {
++    if (Platform.OS !== 'ios' || !ExpoHaptics?.isAvailableAsync) return false;
++    return await ExpoHaptics.isAvailableAsync();
++}
+ // @needsAudit
+ /**
+  * The kind of notification response used in the feedback.
+diff --git a/ios/HapticsModule.swift b/ios/HapticsModule.swift
+index faf5f5a34f09a45c942787570fcab005cd9694f2..fd866ae426100e19acb3e7eeee4655e6fd5e97a8 100644
+--- a/ios/HapticsModule.swift
++++ b/ios/HapticsModule.swift
+@@ -1,7 +1,17 @@
+ import ExpoModulesCore
++import CoreHaptics
+ 
+ @ExpoModule("ExpoHaptics")
+ public class HapticsModule: Module {
++  @JS
++  func isAvailableAsync() async -> Bool {
++    #if targetEnvironment(simulator)
++    return false
++    #else
++    return CHHapticEngine.capabilitiesForHardware().supportsHaptics
++    #endif
++  }
++
+   // Feedback generators must be used on the main thread, so these members are isolated to the main
+   // actor instead of the JS thread the macro would pick for them.
+   @JS
+diff --git a/src/Haptics.ts b/src/Haptics.ts
+index 6e51b2bb3cf4475078070176622d0922b5176786..4ae0e5d1a8548bee29879307b25f4b3d254337c4 100644
+--- a/src/Haptics.ts
++++ b/src/Haptics.ts
+@@ -3,6 +3,12 @@ import { Platform, UnavailabilityError } from 'expo';
+ import ExpoHaptics from './ExpoHaptics';
+ import { NotificationFeedbackType, ImpactFeedbackStyle, AndroidHaptics } from './Haptics.types';
+ 
++/** Returns the iOS hardware capability without creating a feedback generator. */
++export async function isAvailableAsync(): Promise<boolean> {
++  if (Platform.OS !== 'ios' || !ExpoHaptics?.isAvailableAsync) return false;
++  return await ExpoHaptics.isAvailableAsync();
++}
++
+ // @needsAudit
+ /**
+  * The kind of notification response used in the feedback.

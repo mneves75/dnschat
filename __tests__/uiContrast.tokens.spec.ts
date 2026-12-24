@@ -15,6 +15,7 @@ import { join } from "node:path";
 
 import { IMESSAGE_DARK, IMESSAGE_LIGHT } from "../src/ui/theme/imessagePalette";
 import type { IMessagePalette } from "../src/ui/theme/imessagePalette";
+import { getAndroidGlassFallback } from "../src/ui/theme/imessagePalette";
 
 const AA_SMALL_TEXT = 4.5;
 const WHITE = "#FFFFFF";
@@ -140,6 +141,26 @@ describe("message bubble text contrast", () => {
       expect(
         contrastRatio(palette.bubbleTextOnBlue, palette.userBubble),
       ).toBeGreaterThanOrEqual(AA_SMALL_TEXT);
+    },
+  );
+});
+
+// The transport test buttons and the version badge sit on this accent fill
+// wherever Liquid Glass is unavailable.
+describe("text on the accent glass fallback", () => {
+  it.each(themes)(
+    "meets AA with textPrimary and detects the old blue label (%s)",
+    (name, palette) => {
+      const translucent = composite(palette.accentSurface, palette.solid);
+      const android = getAndroidGlassFallback(name === "dark").accentSurface;
+      for (const fill of [translucent, android]) {
+        expect(contrastRatio(palette.textPrimary, fill)).toBeGreaterThanOrEqual(
+          AA_SMALL_TEXT,
+        );
+        expect(contrastRatio(palette.userBubble, fill)).toBeLessThan(
+          AA_SMALL_TEXT,
+        );
+      }
     },
   );
 });

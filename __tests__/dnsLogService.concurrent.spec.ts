@@ -30,6 +30,14 @@ const dnsLogServiceInternals = DNSLogService as unknown as {
   sensitiveValuesByQueryId: Map<string, RegExp[]>;
 };
 
+// Runs one query to the end and waits for its log to reach storage.
+const logQuery = async (message: string): Promise<string> => {
+  const queryId = DNSLogService.startQuery(message);
+  await DNSLogService.endQuery(queryId, true, "response", "native");
+  await dnsLogServiceInternals.persistenceQueue;
+  return queryId;
+};
+
 describe("DNSLogService concurrent query isolation", () => {
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -201,8 +209,8 @@ describe("DNSLogService concurrent query isolation", () => {
         }),
     );
 
-    const firstWrite = DNSLogService.recordSettingsEvent("first");
-    const secondWrite = DNSLogService.recordSettingsEvent("second");
+    const firstWrite = logQuery("first");
+    const secondWrite = logQuery("second");
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(mockAsyncStorage.setItem).toHaveBeenCalledTimes(1);
@@ -212,7 +220,6 @@ describe("DNSLogService concurrent query isolation", () => {
       throw new Error("Expected first queued log save");
     }
     resolveFirst();
-    await firstWrite;
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(mockAsyncStorage.setItem).toHaveBeenCalledTimes(2);
@@ -223,15 +230,13 @@ describe("DNSLogService concurrent query isolation", () => {
     }
     resolveSecond();
 
-    await Promise.all([firstWrite, secondWrite]);
+    const [firstId, secondId] = await Promise.all([firstWrite, secondWrite]);
     mockAsyncStorage.setItem.mockResolvedValue();
 
     const persistedLogs = JSON.parse(latestPersistedPayload) as Array<{
-      query: string;
+      id: string;
     }>;
-    expect(persistedLogs).toHaveLength(2);
-    expect(persistedLogs[0]?.query).toContain("[settings] second");
-    expect(persistedLogs[1]?.query).toContain("[settings] first");
+    expect(persistedLogs.map(({ id }) => id)).toEqual([secondId, firstId]);
   });
 
   it("single-flights initialization and preserves a mutation queued during its read", async () => {
@@ -260,19 +265,18 @@ describe("DNSLogService concurrent query isolation", () => {
     const firstInitialize = DNSLogService.initialize();
     const secondInitialize = DNSLogService.initialize();
     await readStarted;
-    const concurrentMutation = DNSLogService.recordSettingsEvent("during init");
+    const concurrentMutation = logQuery("during init");
 
     expect(mockAsyncStorage.getItem).toHaveBeenCalledTimes(1);
     releaseRead?.(storedLog);
-    await Promise.all([firstInitialize, secondInitialize, concurrentMutation]);
+    const [, , queryId] = await Promise.all([
+      firstInitialize,
+      secondInitialize,
+      concurrentMutation,
+    ]);
 
     const ids = DNSLogService.getLogs().map(({ id }) => id);
-    expect(ids).toContain("stored-log");
-    expect(
-      DNSLogService.getLogs().some(({ query }) =>
-        query.includes("during init"),
-      ),
-    ).toBe(true);
+    expect(ids).toEqual(expect.arrayContaining(["stored-log", queryId]));
 
     const finalPrimaryWrite = mockAsyncStorage.setItem.mock.calls
       .filter(([key]) => key === "@dns_query_logs")
@@ -280,11 +284,9 @@ describe("DNSLogService concurrent query isolation", () => {
     expect(finalPrimaryWrite).toBeDefined();
     const persisted = JSON.parse(String(finalPrimaryWrite?.[1])) as Array<{
       id: string;
-      query: string;
     }>;
-    expect(persisted.map(({ id }) => id)).toContain("stored-log");
-    expect(persisted.some(({ query }) => query.includes("during init"))).toBe(
-      true,
+    expect(persisted.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(["stored-log", queryId]),
     );
   });
 

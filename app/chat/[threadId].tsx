@@ -8,6 +8,7 @@ import { useSettings } from "../../src/context/SettingsContext";
 import { ShareService } from "../../src/services/ShareService";
 import { useTranslation } from "../../src/i18n";
 import { resolveRouteChat } from "../../src/utils/chatRoute";
+import { displayChatTitle } from "../../src/utils/chatTitle";
 import { normalizeRouteParam } from "../../src/utils/routeParams";
 import { devWarn } from "../../src/utils/devLog";
 import { appAlert } from "../../src/utils/appAlert";
@@ -172,7 +173,7 @@ export default function ChatRoute() {
     appAlert(
       t("common.clear"),
       t("screen.glassChatList.alerts.deleteMessage", {
-        title: routeChat.title,
+        title: displayChatTitle(routeChat.title, t),
       }),
       [
         { text: t("common.cancel"), style: "cancel" },
@@ -224,7 +225,9 @@ export default function ChatRoute() {
 
   return (
     <>
-      <Stack.Screen.Title>{routeChat?.title ?? ""}</Stack.Screen.Title>
+      <Stack.Screen.Title>
+        {routeChat ? displayChatTitle(routeChat.title, t) : ""}
+      </Stack.Screen.Title>
       {routeChat ? (
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Menu icon="ellipsis.circle">

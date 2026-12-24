@@ -9,100 +9,7 @@
 import React from "react";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act } from "react-test-renderer";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
-import { LiquidGlassSpacing } from "../src/ui/theme/liquidGlassSpacing";
 import { createWithSuppressedWarnings } from "./utils/reactTestRenderer";
-
-const readSource = (...segments: string[]) =>
-  readFileSync(join(__dirname, "..", ...segments), "utf8");
-
-// ==================================================================================
-// SOURCE INVARIANTS
-// ==================================================================================
-
-describe("GlassForm inset panel", () => {
-  const source = readSource("src", "components", "glass", "GlassForm.tsx");
-
-  it("keeps the grouped panel rounded after the LiquidGlassWrapper removal", () => {
-    const sectionContent = source.slice(source.indexOf("sectionContent: {"));
-    expect(sectionContent.slice(0, 320)).toContain(
-      "borderRadius: LiquidGlassSpacing.cornerRadiusSmall",
-    );
-    expect(sectionContent.slice(0, 320)).toContain('overflow: "hidden"');
-  });
-
-  it("uses the existing 12pt token rather than a new radius abstraction", () => {
-    expect(LiquidGlassSpacing.cornerRadiusSmall).toBe(12);
-  });
-});
-
-describe("Onboarding first-chat preview", () => {
-  const previewSource = readSource(
-    "src",
-    "components",
-    "onboarding",
-    "screens",
-    "FirstChatScreen.tsx",
-  );
-  const bubbleSource = readSource("src", "components", "MessageBubble.tsx");
-
-  it("colors the user preview bubble with the same token as the real bubble", () => {
-    expect(bubbleSource).toContain("palette.bubbleTextOnBlue");
-
-    const previewText = previewSource.slice(
-      previewSource.indexOf("styles.messageText"),
-    );
-    expect(previewText.slice(0, 400)).toContain("palette.bubbleTextOnBlue");
-    expect(previewText.slice(0, 400)).not.toContain("palette.textOnChroma");
-  });
-});
-
-describe("Onboarding features cards", () => {
-  const source = readSource(
-    "src",
-    "components",
-    "onboarding",
-    "screens",
-    "FeaturesScreen.tsx",
-  );
-
-  it("does not attach accessibility label/hint to a non-accessible container", () => {
-    const card = source.slice(source.indexOf("function FeatureCard"));
-    // Label and hint are conditional on the same flag that drives `accessible`.
-    expect(card).toContain("const isSummary = !feature.action;");
-    expect(card).toContain("accessible={isSummary}");
-    expect(card).not.toContain(
-      "accessibilityLabel={`${feature.label}. ${feature.title}. ${feature.description}`}",
-    );
-  });
-
-  it("keeps the nested action and its text individually discoverable", () => {
-    const card = source.slice(source.indexOf("function FeatureCard"));
-    expect(card).toContain("accessible={Boolean(feature.action)}");
-    expect(card).toContain('accessibilityRole="link"');
-  });
-});
-
-describe("Onboarding network setup rows", () => {
-  const source = readSource(
-    "src",
-    "components",
-    "onboarding",
-    "screens",
-    "NetworkSetupScreen.tsx",
-  );
-
-  it("derives the last row from the actual list length", () => {
-    expect(source).toContain("isLast={index === networkTests.length - 1}");
-    expect(source).toContain(
-      "borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth",
-    );
-    // The bug was a literal row count; any hardcoded index must stay gone.
-    expect(source).not.toContain("index < 2");
-  });
-});
 
 // ==================================================================================
 // LOGS RENDER REGRESSION (LAST-ROW SEPARATOR)
@@ -158,7 +65,9 @@ jest.mock("../src/components/glass/GlassForm", () => {
 jest.mock("../src/services/dnsLogService", () => {
   const buildLog = (id: string) => ({
     id,
-    message: "redacted",
+    query: "secret prompt",
+    chatTitle: "secret title",
+    response: "secret answer",
     startTime: new Date("2026-01-01T10:00:00Z").getTime(),
     finalStatus: "success",
     finalMethod: "udp",
@@ -210,14 +119,46 @@ describe("Logs list separators", () => {
     });
   });
 
-  it("derives the last row from the rendered list length", () => {
-    const source = readSource("src", "navigation", "screens", "Logs.tsx");
-    expect(source).toContain("isLast={index === logs.length - 1}");
-    expect(source).toContain(
-      "borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth",
+  it("clears the spinner and reports the failure when a refresh fails", async () => {
+    const { DNSLogService } = require("../src/services/dnsLogService");
+    const { Logs } = require("../src/navigation/screens/Logs");
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+      renderer = createWithSuppressedWarnings(<Logs />);
+    });
+    const list = () => renderer!.root.findByProps({ testID: "logs-screen" });
+
+    let fail: (error: Error) => void = () => undefined;
+    DNSLogService.initialize.mockReturnValueOnce(
+      new Promise((_resolve, reject) => (fail = reject)),
     );
-    const logCardStyle = source.slice(source.indexOf("logCard: {"));
-    expect(logCardStyle.slice(0, 120)).not.toContain("borderBottomWidth");
+    await act(async () => list().props["onRefresh"]());
+    expect(list().props["refreshing"]).toBe(true);
+    await act(async () => fail(new Error("secure storage unavailable")));
+
+    expect(list().props["refreshing"]).toBe(false);
+    expect(
+      renderer!.root.findByProps({ testID: "logs-load-error" }),
+    ).toBeDefined();
+    await act(async () => renderer?.unmount());
+  });
+
+  it("never shows a stored prompt, title or answer, even in an open row", async () => {
+    const { Logs } = require("../src/navigation/screens/Logs");
+    let renderer: ReactTestRenderer | undefined;
+    await act(async () => {
+      renderer = createWithSuppressedWarnings(<Logs />);
+    });
+    await act(async () =>
+      renderer!.root
+        .findByProps({ testID: "logs-entry-log-1" })
+        .props["onPress"](),
+    );
+
+    const shown = JSON.stringify(renderer!.toJSON());
+    expect(shown).toContain("screen.logs.labels.redactedResponse");
+    expect(shown).not.toContain("secret");
+    await act(async () => renderer?.unmount());
   });
 
   it("draws a hairline between rows but not under the last one", async () => {

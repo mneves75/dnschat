@@ -203,7 +203,6 @@ export function Logs() {
                 <LogQueryRow
                   key={item.id}
                   item={item}
-                  index={index}
                   isLast={index === logs.length - 1}
                   palette={palette}
                   t={t}
@@ -243,22 +242,16 @@ export function Logs() {
 
 interface LogEntryRowProps {
   entry: DNSLogEntry;
-  parentId: string;
   palette: IMessagePalette;
   t: TFn;
 }
 
-const LogEntryRow: React.FC<LogEntryRowProps> = ({
-  entry,
-  parentId,
-  palette,
-  t,
-}) => {
+const LogEntryRow: React.FC<LogEntryRowProps> = ({ entry, palette, t }) => {
   const statusIcon = DNSLogService.getStatusIcon(entry.status);
   const methodColor = DNSLogService.getMethodColor(entry.method);
 
   return (
-    <View key={`${parentId}-${entry.id}`} style={styles.logEntry}>
+    <View style={styles.logEntry}>
       <View style={styles.entryHeader}>
         <Text style={styles.entryIcon}>{statusIcon}</Text>
         <View
@@ -292,19 +285,142 @@ const LogEntryRow: React.FC<LogEntryRowProps> = ({
   );
 };
 
-interface LogQueryRowProps {
+const STATUS_LABEL_KEYS = {
+  pending: "screen.logs.status.pending",
+  success: "screen.logs.status.success",
+  failure: "screen.logs.status.failed",
+} as const satisfies Record<DNSQueryLog["finalStatus"], MessageKey>;
+
+interface LogPartProps {
   item: DNSQueryLog;
-  index: number;
-  isLast: boolean;
   palette: IMessagePalette;
   t: TFn;
+}
+
+function StatusIndicator({ item, palette }: Omit<LogPartProps, "t">) {
+  const { backgroundColor, icon } = {
+    pending: {
+      backgroundColor: palette.userBubble,
+      icon: <ActivityIndicator size="small" color={palette.textOnChroma} />,
+    },
+    success: {
+      backgroundColor: palette.success,
+      icon: <CheckmarkIcon size={16} color={palette.textOnChroma} />,
+    },
+    failure: {
+      backgroundColor: palette.destructive,
+      icon: <CloseIcon size={14} color={palette.textOnChroma} />,
+    },
+  }[item.finalStatus];
+
+  return (
+    <View
+      style={[styles.statusIndicator, { backgroundColor }]}
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {icon}
+    </View>
+  );
+}
+
+function LogSummary({
+  item,
+  palette,
+  t,
+  timeLabel,
+  methodLabel,
+}: LogPartProps & { timeLabel: string; methodLabel: string }) {
+  return (
+    <View style={styles.logHeader}>
+      <View style={styles.logHeaderLeft}>
+        <Text
+          style={[styles.queryText, { color: palette.textPrimary }]}
+          numberOfLines={1}
+        >
+          {t("screen.logs.labels.redactedQuery")}
+        </Text>
+        <View style={styles.logMeta}>
+          <Text style={[styles.timestamp, { color: palette.textSecondary }]}>
+            {timeLabel}
+          </Text>
+          {Boolean(item.finalMethod) && (
+            <View
+              style={[
+                styles.methodBadge,
+                { backgroundColor: palette.assistantBubble },
+              ]}
+            >
+              <Text
+                style={[styles.methodText, { color: palette.bubbleTextOnGray }]}
+              >
+                {methodLabel}
+              </Text>
+            </View>
+          )}
+          {item.totalDuration !== undefined && (
+            <Text style={[styles.duration, { color: palette.textSecondary }]}>
+              {DNSLogService.formatDuration(item.totalDuration)}
+            </Text>
+          )}
+        </View>
+      </View>
+      <StatusIndicator item={item} palette={palette} />
+    </View>
+  );
+}
+
+function LogDetails({ item, palette, t }: LogPartProps) {
+  return (
+    <View style={styles.logDetails}>
+      <View style={[styles.divider, { backgroundColor: palette.separator }]} />
+
+      {Boolean(item.response) && (
+        <View style={styles.responseSection}>
+          <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>
+            {t("screen.logs.labels.response")}
+          </Text>
+          <Text
+            style={[styles.responseText, { color: palette.textSecondary }]}
+            numberOfLines={3}
+          >
+            {t("screen.logs.labels.redactedResponse")}
+          </Text>
+        </View>
+      )}
+
+      <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>
+        {t("screen.logs.labels.querySteps")}
+      </Text>
+      <View style={styles.entriesList}>
+        {item.entries.map((entry, entryIndex) => (
+          <React.Fragment key={entry.id || entryIndex}>
+            <LogEntryRow entry={entry} palette={palette} t={t} />
+            {entryIndex < item.entries.length - 1 && (
+              <View
+                style={[
+                  styles.entryDivider,
+                  { backgroundColor: palette.separator },
+                ]}
+              />
+            )}
+          </React.Fragment>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+interface LogQueryRowProps extends LogPartProps {
+  isLast: boolean;
   isExpanded: boolean;
   toggleExpanded: (id: string) => void;
   opacity: SharedValue<number> | undefined;
   translateX: SharedValue<number> | undefined;
 }
 
-const LogQueryRow: React.FC<LogQueryRowProps> = ({
+function LogQueryRow({
   item,
   isLast,
   palette,
@@ -313,27 +429,11 @@ const LogQueryRow: React.FC<LogQueryRowProps> = ({
   toggleExpanded,
   opacity,
   translateX,
-}) => {
-  const isActive = item.finalStatus === "pending";
-  const statusColor =
-    item.finalStatus === "success"
-      ? palette.success
-      : item.finalStatus === "failure"
-        ? palette.destructive
-        : palette.userBubble; // Pending
-  const statusLabel =
-    item.finalStatus === "success"
-      ? t("screen.logs.status.success")
-      : item.finalStatus === "failure"
-        ? t("screen.logs.status.failed")
-        : t("screen.logs.status.pending");
+}: LogQueryRowProps) {
   const methodLabel =
     item.finalMethod?.toUpperCase() || t("screen.logs.labels.unknownMethod");
-  const durationLabel =
-    item.totalDuration !== undefined
-      ? DNSLogService.formatDuration(item.totalDuration)
-      : t("screen.logs.labels.durationPending");
   const timeLabel = new Date(item.startTime).toLocaleTimeString();
+  const parts = { item, palette, t };
 
   return (
     <AnimatedListItem opacity={opacity} translateX={translateX}>
@@ -346,25 +446,29 @@ const LogQueryRow: React.FC<LogQueryRowProps> = ({
         style={styles.logItemWrapper}
         accessibilityRole="button"
         accessibilityLabel={t("screen.logs.accessibility.rowLabel", {
-          status: statusLabel,
+          status: t(STATUS_LABEL_KEYS[item.finalStatus]),
           method: methodLabel,
           time: timeLabel,
-          duration: durationLabel,
+          duration:
+            item.totalDuration !== undefined
+              ? DNSLogService.formatDuration(item.totalDuration)
+              : t("screen.logs.labels.durationPending"),
         })}
-        accessibilityHint={
+        accessibilityHint={t(
           isExpanded
-            ? t("screen.logs.accessibility.collapseRow")
-            : t("screen.logs.accessibility.expandRow")
-        }
+            ? "screen.logs.accessibility.collapseRow"
+            : "screen.logs.accessibility.expandRow",
+        )}
         accessibilityState={{ expanded: isExpanded }}
       >
         <View
           style={[
             styles.logCard,
             {
-              backgroundColor: isActive
-                ? palette.accentSurface
-                : palette.backgroundSecondary,
+              backgroundColor:
+                item.finalStatus === "pending"
+                  ? palette.accentSurface
+                  : palette.backgroundSecondary,
               borderBottomColor: palette.separator,
               // The grouped panel already closes the list; a separator under
               // the final row reads as a stray hairline.
@@ -372,135 +476,17 @@ const LogQueryRow: React.FC<LogQueryRowProps> = ({
             },
           ]}
         >
-          <View style={styles.logHeader}>
-            <View style={styles.logHeaderLeft}>
-              <Text
-                style={[styles.queryText, { color: palette.textPrimary }]}
-                numberOfLines={1}
-              >
-                {t("screen.logs.labels.redactedQuery")}
-              </Text>
-              <View style={styles.logMeta}>
-                <Text
-                  style={[styles.timestamp, { color: palette.textSecondary }]}
-                >
-                  {timeLabel}
-                </Text>
-                {Boolean(item.finalMethod) && (
-                  <View
-                    style={[
-                      styles.methodBadge,
-                      { backgroundColor: palette.assistantBubble },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.methodText,
-                        { color: palette.bubbleTextOnGray },
-                      ]}
-                    >
-                      {methodLabel}
-                    </Text>
-                  </View>
-                )}
-                {item.totalDuration !== undefined && (
-                  <Text
-                    style={[styles.duration, { color: palette.textSecondary }]}
-                  >
-                    {DNSLogService.formatDuration(item.totalDuration)}
-                  </Text>
-                )}
-              </View>
-            </View>
-            <View
-              style={[styles.statusIndicator, { backgroundColor: statusColor }]}
-              accessible={false}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            >
-              {isActive && (
-                <ActivityIndicator size="small" color={palette.textOnChroma} />
-              )}
-              {!isActive && item.finalStatus === "success" && (
-                <CheckmarkIcon size={16} color={palette.textOnChroma} />
-              )}
-              {!isActive && item.finalStatus === "failure" && (
-                <CloseIcon size={14} color={palette.textOnChroma} />
-              )}
-              {!isActive &&
-                item.finalStatus !== "success" &&
-                item.finalStatus !== "failure" && (
-                  <Text
-                    style={[styles.statusText, { color: palette.textOnChroma }]}
-                    accessibilityElementsHidden
-                    importantForAccessibility="no-hide-descendants"
-                  >
-                    ?
-                  </Text>
-                )}
-            </View>
-          </View>
-
-          {isExpanded && (
-            <View style={styles.logDetails}>
-              <View
-                style={[styles.divider, { backgroundColor: palette.separator }]}
-              />
-
-              {Boolean(item.response) && (
-                <View style={styles.responseSection}>
-                  <Text
-                    style={[
-                      styles.sectionTitle,
-                      { color: palette.textPrimary },
-                    ]}
-                  >
-                    {t("screen.logs.labels.response")}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.responseText,
-                      { color: palette.textSecondary },
-                    ]}
-                    numberOfLines={3}
-                  >
-                    {t("screen.logs.labels.redactedResponse")}
-                  </Text>
-                </View>
-              )}
-
-              <Text
-                style={[styles.sectionTitle, { color: palette.textPrimary }]}
-              >
-                {t("screen.logs.labels.querySteps")}
-              </Text>
-              <View style={styles.entriesList}>
-                {item.entries.map((entry, entryIndex) => (
-                  <React.Fragment key={`${item.id}-${entry.id || entryIndex}`}>
-                    <LogEntryRow
-                      entry={entry}
-                      parentId={item.id}
-                      palette={palette}
-                      t={t}
-                    />
-                    {entryIndex < item.entries.length - 1 && (
-                      <View
-                        style={[
-                          styles.entryDivider,
-                          { backgroundColor: palette.separator },
-                        ]}
-                      />
-                    )}
-                  </React.Fragment>
-                ))}
-              </View>
-            </View>
-          )}
+          <LogSummary
+            {...parts}
+            timeLabel={timeLabel}
+            methodLabel={methodLabel}
+          />
+          {isExpanded && <LogDetails {...parts} />}
         </View>
       </PressableRipple>
     </AnimatedListItem>
   );
-};
+}
 
 const styles = StyleSheet.create({
   logsList: {
@@ -523,6 +509,7 @@ const styles = StyleSheet.create({
   },
   queryText: {
     fontSize: 16,
+    lineHeight: 20,
     fontWeight: "600",
     marginBottom: 8,
   },
@@ -543,6 +530,7 @@ const styles = StyleSheet.create({
   },
   methodText: {
     fontSize: 12,
+    lineHeight: 16,
     fontWeight: "600",
   },
   duration: {
@@ -556,10 +544,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     justifyContent: "center",
     alignItems: "center",
-  },
-  statusText: {
-    fontWeight: "bold",
-    fontSize: 16,
   },
   logDetails: {
     marginTop: 16,

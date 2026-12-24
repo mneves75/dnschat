@@ -42,6 +42,14 @@ const dnsLogServiceInternals = DNSLogService as unknown as {
   persistenceQueue: Promise<void>;
 };
 
+// Runs one query to the end and waits for its log to reach storage.
+const logQuery = async (message: string): Promise<string> => {
+  const queryId = DNSLogService.startQuery(message);
+  await DNSLogService.endQuery(queryId, true, "response", "native");
+  await dnsLogServiceInternals.persistenceQueue;
+  return queryId;
+};
+
 describe("DNSLogService recovery", () => {
   beforeEach(() => {
     jest.useFakeTimers({
@@ -391,7 +399,7 @@ describe("DNSLogService recovery", () => {
 
       // Once the key is back, the next write reads the history and keeps it.
       decryptIfEncrypted.mockResolvedValue(storedHistory);
-      await DNSLogService.recordSettingsEvent("key recovered");
+      await logQuery("key recovered");
       const persisted = JSON.parse(lastPrimaryWrite() ?? "[]") as Array<{
         id: string;
       }>;
@@ -429,7 +437,7 @@ describe("DNSLogService recovery", () => {
       expect(lastPrimaryWrite()).toBeUndefined();
 
       decryptIfEncrypted.mockResolvedValue(historyWithChat);
-      await DNSLogService.recordSettingsEvent("key recovered");
+      await logQuery("key recovered");
 
       const ids = DNSLogService.getLogs().map((log) => log.id);
       expect(ids).toContain("stored-log");
@@ -485,8 +493,16 @@ describe("DNSLogService recovery", () => {
           entries: [],
         },
         {
-          id: "settings-log",
-          query: "[settings] Mock DNS enabled",
+          id: "transport-test-log",
+          query: "[settings] typed by a person",
+          startTime: "2026-09-10T12:00:00.000Z",
+          finalStatus: "success",
+          entries: [],
+        },
+        {
+          // Written by versions before 5.0.0 for every settings change.
+          id: "settings-1789041600000-1-abcde-0",
+          query: "redacted len:27",
           startTime: "2026-09-10T12:00:00.000Z",
           finalStatus: "success",
           entries: [],
@@ -500,7 +516,7 @@ describe("DNSLogService recovery", () => {
 
       expect(DNSLogService.getLogs().map((log) => log.id)).toEqual([
         "kept-chat-log",
-        "settings-log",
+        "transport-test-log",
       ]);
       expect(lastPrimaryWrite()).not.toContain("chat-gone");
     });

@@ -20,7 +20,8 @@ jest.mock("react-native", () => {
   };
 });
 jest.mock("../src/ui/hooks/useTypography", () => ({
-  useTypography: () => ({ body: { fontSize: 17 }, footnote: { fontSize: 13 } }),
+  useTypography: () =>
+    jest.requireActual("../src/ui/theme/liquidGlassTypography").LiquidGlassType,
 }));
 jest.mock("../src/ui/theme/imessagePalette", () => ({
   useImessagePalette: () => ({}),

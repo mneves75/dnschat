@@ -7,9 +7,9 @@ DNS TXT queries (default DNS server: `llm.pieter.com`). The app includes:
 - JavaScript fallback transports (UDP/TCP) for constrained networks
 - An in-app Logs screen to inspect attempts, failures, and fallbacks
 
-[![Version](https://img.shields.io/badge/version-4.5.0-blue.svg)](.)
-[![React Native](https://img.shields.io/badge/React%20Native-0.86.3-blue.svg)](https://reactnative.dev/)
-[![Expo](https://img.shields.io/badge/Expo-57.0.x-black.svg)](https://expo.dev/)
+[![Version](https://img.shields.io/badge/version-5.0.0-blue.svg)](.)
+[![React Native](https://img.shields.io/badge/React%20Native-0.88.2-blue.svg)](https://reactnative.dev/)
+[![Expo](https://img.shields.io/badge/Expo-58.1.x-black.svg)](https://expo.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0.x-blue.svg)](https://www.typescriptlang.org/)
 [![iOS](https://img.shields.io/badge/iOS-16.4%2B-lightgrey.svg)](https://developer.apple.com/ios/)
 [![Android](https://img.shields.io/badge/Android-API%2024%2B-green.svg)](https://developer.android.com/)
@@ -31,14 +31,14 @@ DNS TXT queries (default DNS server: `llm.pieter.com`). The app includes:
 
 ## Tech stack
 
-- App version: `4.5.0` (build `95`, internal staging tag `v4.5.0-beta1`); distribution status is recorded in the [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md) and December 2026 audit report in [AUDIT-REPORT-2026-12.md](docs/technical/AUDIT-REPORT-2026-12.md).
+- App version: `5.0.0` (build `96`, internal staging tag `v5.0.0-beta1`); distribution status is recorded in the [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md) and December 2026 audit report in [AUDIT-REPORT-2026-12.md](docs/technical/AUDIT-REPORT-2026-12.md).
 - Expo workflow: Expo Router + EAS-compatible native config
-- Expo SDK: `57.0.x`
-- React: `19.2.3`
-- React Native: `0.86.3`
+- Expo SDK: `58.1.x`
+- React: `19.3.0`
+- React Native: `0.88.2`
 - TypeScript: `6.0.x`
 - Hermes: enabled
-- New Architecture: enabled by default on SDK 57
+- New Architecture: enabled by default
 - React Compiler: enabled (`experiments.reactCompiler: true`)
 - Typed routes: enabled (`experiments.typedRoutes: true`)
 
@@ -213,6 +213,14 @@ Release:
 
 ## Current verification baseline
 
+The 5.0.0 (96) beta passes 748 application and 68 native tests, all six TLA+
+models, Expo Doctor 19/19, the dependency audit and the secret scan. CI builds the
+iOS and Android release apps and opens the Android one on an emulator. The final
+iOS build ran on an iOS 27.3 simulator: it kept its encrypted history across the
+update and got a real DNS reply. TestFlight reports `VALID` and `IN_BETA_TESTING`,
+with zero strict-validation errors or warnings. Production prerequisites remain
+unresolved.
+
 The 4.4.9 beta preserves ciphertext when its device-only key is missing,
 rejects ambiguous DNS wire names, and removes Android's unowned legacy lookup.
 The harness uses the app's response validation. Unsaved sends retain their
@@ -223,7 +231,7 @@ the frozen installation and full gate pass: 755 application and 68 native tests.
 The signed iOS Release build passes. A prior candidate installed in place;
 final SDK hardware verification needs exclusive device access. TestFlight reports
 `VALID` and `IN_BETA_TESTING`, with strict validation at zero errors/warnings and
-bilingual test notes. Production prerequisites remain unresolved.
+bilingual test notes.
 
 The 4.4.8 gate (`pnpm run verify:all`, Node 24) passed 707 root tests and 67
 native tests, with react-doctor at 92, Expo Doctor 20/20, a clean dependency

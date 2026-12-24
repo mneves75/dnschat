@@ -22,6 +22,7 @@ describe("ShareService.shareChat", () => {
   it("labels each speaker in the selected language and hides raw error text", async () => {
     const share = jest.spyOn(Share, "share").mockResolvedValue({
       action: "sharedAction",
+      activityType: undefined,
     });
 
     await ShareService.shareChat(

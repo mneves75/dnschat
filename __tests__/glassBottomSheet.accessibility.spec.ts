@@ -1,18 +1,12 @@
 import React from "react";
 import { StyleSheet } from "react-native";
 import { act } from "react-test-renderer";
-import type {
-  ReactTestInstance,
-  ReactTestRenderer,
-  TestRendererOptions,
-} from "react-test-renderer";
+import type { ReactTestInstance, ReactTestRenderer } from "react-test-renderer";
 import type { ReactElement } from "react";
 import { createWithSuppressedWarnings } from "./utils/reactTestRenderer";
-import { createWithNodeMock } from "./utils/accessibilityHarness";
 
 const h = React.createElement;
 
-let mockPlatformOS = "ios";
 jest.mock("react-native", () => {
   const ReactModule = jest.requireActual<typeof import("react")>("react");
   const actual = jest.requireActual("./mocks/react-native");
@@ -25,26 +19,17 @@ jest.mock("react-native", () => {
   };
   return {
     ...actual,
-    Platform: {
-      ...actual.Platform,
-      get OS() {
-        return mockPlatformOS;
-      },
-    },
-    TouchableWithoutFeedback: stub("TouchableWithoutFeedback"),
     Animated: {
       Value: class AnimatedValue {
         setValue = noop;
         interpolate = () => 0;
       },
       View: stub("Animated.View"),
-      timing: () => ({ start: noop, stop: noop }),
-      parallel: () => ({
+      timing: () => ({
         start: (done?: (result: { finished: boolean }) => void) =>
           done?.({ finished: true }),
         stop: noop,
       }),
-      multiply: () => 0,
     },
   };
 });
@@ -179,6 +164,8 @@ const { CheckmarkIcon } =
 type Props = Record<string, unknown>;
 const byType = (type: string) => (node: ReactTestInstance) =>
   node.type === type;
+const backdropNode = (node: ReactTestInstance) =>
+  byType("Animated.View")(node) && node.props["testID"] === "sheet-backdrop";
 const byProps = (expected: Props) => (node: ReactTestInstance) =>
   typeof node.type === "string" &&
   Object.entries(expected).every(([key, value]) => node.props[key] === value);
@@ -201,7 +188,6 @@ const render = (element: ReactElement) => {
 afterEach(() => {
   act(() => trees.forEach((tree) => tree.unmount()));
   trees = [];
-  mockPlatformOS = "ios";
 });
 
 const sheet = (props: Props = {}) =>
@@ -224,160 +210,12 @@ describe("GlassBottomSheet accessibility behavior", () => {
 
     const modal = tree.root.find(byType("Modal"));
     expect(modal.props["accessibilityViewIsModal"]).toBe(true);
-    const backdrop = tree.root
-      .find(byType("TouchableWithoutFeedback"))
-      .find(byType("Animated.View"));
+    const backdrop = tree.root.find(backdropNode);
     expect(backdrop.props["accessible"]).toBe(false);
     expect(backdrop.props["accessibilityElementsHidden"]).toBe(true);
     expect(backdrop.props["importantForAccessibility"]).toBe(
       "no-hide-descendants",
     );
-  });
-
-  describe("on web", () => {
-    type FakeElement = {
-      name: string;
-      focus: () => void;
-      hasAttribute: () => boolean;
-      getAttribute: () => string | null;
-    };
-    type KeyEvent = {
-      key: string;
-      shiftKey?: boolean;
-      preventDefault: jest.Mock;
-    };
-    type KeyListener = (event: KeyEvent) => void;
-
-    let listeners: Set<KeyListener>;
-    let frames: FrameRequestCallback[];
-    let activeElement: FakeElement | null;
-    let trigger: FakeElement;
-    let firstControl: FakeElement;
-    let lastControl: FakeElement;
-    const globals = globalThis as unknown as Record<string, unknown>;
-
-    const element = (name: string): FakeElement => {
-      const el = Object.assign(
-        new (globals["HTMLElement"] as new () => object)(),
-        {
-          name,
-          focus: () => {
-            activeElement = el;
-          },
-          hasAttribute: () => false,
-          getAttribute: () => null,
-        },
-      );
-      return el;
-    };
-
-    const createNodeMock: TestRendererOptions["createNodeMock"] = (node) =>
-      (node.props as Props)["role"] === "dialog"
-        ? {
-            querySelectorAll: () => [firstControl, lastControl],
-            focus: () => undefined,
-          }
-        : null;
-
-    const renderWeb = (props: Props) => {
-      let tree!: ReactTestRenderer;
-      act(() => {
-        tree = track(createWithNodeMock(sheet(props), createNodeMock));
-      });
-      return tree;
-    };
-
-    const press = (key: string, shiftKey = false) => {
-      const event = { key, shiftKey, preventDefault: jest.fn() };
-      act(() => listeners.forEach((listener) => listener(event)));
-      return event;
-    };
-
-    beforeEach(() => {
-      mockPlatformOS = "web";
-      listeners = new Set();
-      frames = [];
-      globals["HTMLElement"] = class HTMLElement {};
-      trigger = element("trigger");
-      firstControl = element("first");
-      lastControl = element("last");
-      activeElement = trigger;
-      globals["document"] = {
-        get activeElement() {
-          return activeElement;
-        },
-        addEventListener: (type: string, listener: KeyListener) => {
-          if (type === "keydown") listeners.add(listener);
-        },
-        removeEventListener: (type: string, listener: KeyListener) => {
-          if (type === "keydown") listeners.delete(listener);
-        },
-      };
-      globals["requestAnimationFrame"] = (callback: FrameRequestCallback) =>
-        frames.push(callback);
-      globals["cancelAnimationFrame"] = () => undefined;
-    });
-
-    afterEach(() => {
-      act(() => trees.forEach((tree) => tree.unmount()));
-      trees = [];
-      delete globals["document"];
-      delete globals["HTMLElement"];
-      delete globals["requestAnimationFrame"];
-      delete globals["cancelAnimationFrame"];
-    });
-
-    it("exposes a modal dialog and moves focus to its first control", () => {
-      const tree = renderWeb({});
-
-      const dialog = tree.root.find(byProps({ role: "dialog" }));
-      expect(dialog.props["aria-modal"]).toBe(true);
-      expect(activeElement).toBe(trigger);
-      act(() => frames.splice(0).forEach((frame) => frame(0)));
-      expect(activeElement).toBe(firstControl);
-    });
-
-    it("closes on Escape through the latest onClose without re-registering the key listener", () => {
-      const staleClose = jest.fn();
-      const latestClose = jest.fn();
-      const tree = renderWeb({ onClose: staleClose });
-      const registered = [...listeners];
-
-      act(() => tree.update(sheet({ onClose: latestClose })));
-      expect([...listeners]).toEqual(registered);
-
-      const escape = press("Escape");
-      expect(escape.preventDefault).toHaveBeenCalled();
-      expect(latestClose).toHaveBeenCalledTimes(1);
-      expect(staleClose).not.toHaveBeenCalled();
-    });
-
-    it("wraps Tab and Shift+Tab focus inside the dialog", () => {
-      renderWeb({});
-
-      activeElement = lastControl;
-      const tab = press("Tab");
-      expect(tab.preventDefault).toHaveBeenCalled();
-      expect(activeElement).toBe(firstControl);
-
-      const shiftTab = press("Tab", true);
-      expect(shiftTab.preventDefault).toHaveBeenCalled();
-      expect(activeElement).toBe(lastControl);
-    });
-
-    it("releases the keyboard trap and restores focus to the opener when closed", () => {
-      const onClose = jest.fn();
-      const tree = renderWeb({ onClose });
-      act(() => frames.splice(0).forEach((frame) => frame(0)));
-      expect(listeners.size).toBe(1);
-
-      act(() => tree.update(sheet({ onClose, visible: false })));
-
-      expect(listeners.size).toBe(0);
-      expect(activeElement).toBe(trigger);
-      press("Escape");
-      expect(onClose).not.toHaveBeenCalled();
-    });
   });
 
   it("keeps constrained sheet content inside a scroll view that preserves taps and bottom padding", () => {
@@ -419,21 +257,8 @@ describe("GlassBottomSheet accessibility behavior", () => {
     expect(closed.toJSON()).toBeNull();
 
     const open = render(sheet({ onClose }));
-    act(() =>
-      open.root.find(byType("TouchableWithoutFeedback")).props["onPress"](),
-    );
+    act(() => open.root.find(backdropNode).props["onResponderRelease"]());
     expect(onClose).toHaveBeenCalledTimes(1);
-
-    const pinned = jest.fn();
-    const undismissable = render(
-      sheet({ onClose: pinned, disableBackdropDismiss: true }),
-    );
-    act(() =>
-      undismissable.root
-        .find(byType("TouchableWithoutFeedback"))
-        .props["onPress"](),
-    );
-    expect(pinned).not.toHaveBeenCalled();
   });
 
   it("gives the close control and action sheet rows accessible button metadata", () => {

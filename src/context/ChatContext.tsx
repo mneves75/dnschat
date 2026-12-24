@@ -20,7 +20,7 @@ import {
   isScreenshotMode,
   getMockConversations,
 } from "../utils/screenshotMode";
-import { MESSAGE_CONSTANTS } from "../constants/appConstants";
+import { titleAfterFirstMessage } from "../utils/chatTitle";
 import { devLog, devWarn } from "../utils/devLog";
 import { selectChatAfterLoad } from "../machines/chatSessionMachine";
 
@@ -293,10 +293,8 @@ export function ChatProvider({ children }: ChatProviderProps) {
     // chatTitle DNS-log context (the previous chatTitleForLog duplicate was
     // the identical expression).
     const chatTitleAtSend =
-      currentChat.title === "New Chat" && currentChat.messages.length === 0
-        ? `${content.slice(0, MESSAGE_CONSTANTS.TITLE_MAX_LENGTH)}${
-            content.length > MESSAGE_CONSTANTS.TITLE_MAX_LENGTH ? "..." : ""
-          }`
+      currentChat.messages.length === 0
+        ? titleAfterFirstMessage(currentChat.title, content)
         : currentChat.title;
 
     // Keep the placeholder available to persist a failed response.
@@ -385,10 +383,8 @@ export function ChatProvider({ children }: ChatProviderProps) {
       );
       await StorageService.appendAndUpdateMessages(chatIdAtSend, (chat) => {
         chat.messages.push(userMessage);
-        if (chat.title === "New Chat" && chat.messages.length === 1) {
-          chat.title =
-            userMessage.content.slice(0, 50) +
-            (userMessage.content.length > 50 ? "..." : "");
+        if (chat.messages.length === 1) {
+          chat.title = titleAfterFirstMessage(chat.title, userMessage.content);
         }
         chat.messages.push(assistantPlaceholder);
       });

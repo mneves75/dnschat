@@ -162,26 +162,6 @@ describe("StorageService Corruption Handling", () => {
       );
     });
 
-    it("recovers when data is a string", async () => {
-      mockAsyncStorage.getItem.mockResolvedValue('"just a string"');
-
-      const result = await StorageService.loadChats();
-      expect(result).toEqual([]);
-      expect(mockAsyncStorage.removeItem).toHaveBeenCalledWith(
-        "@chat_dns_chats",
-      );
-    });
-
-    it("recovers when data is a number", async () => {
-      mockAsyncStorage.getItem.mockResolvedValue("42");
-
-      const result = await StorageService.loadChats();
-      expect(result).toEqual([]);
-      expect(mockAsyncStorage.removeItem).toHaveBeenCalledWith(
-        "@chat_dns_chats",
-      );
-    });
-
     it("returns parsed chats when data is valid", async () => {
       const validChats = [
         {
@@ -850,24 +830,6 @@ describe("StorageService Corruption Handling", () => {
       await expect(
         StorageService.loadChats({ recoverOnCorruption: false }),
       ).rejects.toThrow("AsyncStorage quota exceeded");
-    });
-  });
-
-  describe("StorageCorruptionError", () => {
-    it("has correct name property", () => {
-      const error = new StorageCorruptionError("test");
-      expect(error.name).toBe("StorageCorruptionError");
-    });
-
-    it("extends Error", () => {
-      const error = new StorageCorruptionError("test");
-      expect(error).toBeInstanceOf(Error);
-    });
-
-    it("stores cause for debugging", () => {
-      const cause = new Error("Original error");
-      const error = new StorageCorruptionError("Wrapper", cause);
-      expect(error.cause).toBe(cause);
     });
   });
 

@@ -10,7 +10,7 @@
  */
 
 import React, { useEffect, useState } from "react";
-import { StyleSheet, StatusBar, Platform } from "react-native";
+import { StyleSheet, Platform } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -40,15 +40,12 @@ import { useMotionReduction } from "../../context/AccessibilityContext";
 import { devLog, devWarn } from "../../utils/devLog";
 import { Toast } from "../../components/ui/Toast";
 import type { ChatError } from "../../types/chat";
-import { useResolvedColorScheme } from "../../ui/theme/resolvedColorScheme";
 import {
   chatErrorMessageKey,
   getRetryablePrompt,
 } from "../../utils/chatErrors";
 
 export function Chat() {
-  const colorScheme = useResolvedColorScheme();
-  const isDark = colorScheme === "dark";
   const palette = useImessagePalette();
   const typography = useTypography();
   const { currentChat, isLoading, error, sendMessage, clearError } = useChat();
@@ -160,8 +157,6 @@ export function Chat() {
       edges={["left", "right"]} // top handled by navigation header, bottom by KeyboardStickyView
       style={[styles.container, { backgroundColor: palette.background }]}
     >
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
-
       <Animated.View
         style={[
           styles.content,

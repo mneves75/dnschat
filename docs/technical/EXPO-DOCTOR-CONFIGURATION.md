@@ -35,12 +35,6 @@ back to TCP or Mock.
 
 Used for DNS-over-TCP fallback (port 53) when UDP is blocked.
 
-### `react-native-edge-to-edge`
-
-Excluded from React Native Directory metadata checks because Expo SDK 57 ships
-compatible edge-to-edge support and the plugin remains configured directly in
-`app.json`.
-
 ### `@dnschat/dns-native`
 
 Local package (`modules/dns-native/`), not published to npm, so directory

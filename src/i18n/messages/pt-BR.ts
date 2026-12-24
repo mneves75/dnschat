@@ -347,6 +347,7 @@ export const ptBR = {
         title: "Nenhuma conversa ainda",
         subtitle: "Suas conversas aparecerão aqui depois que você iniciar uma.",
       },
+      noMessages: "Nenhuma mensagem ainda",
       badges: {
         messageSingular: "{{count}} mensagem",
         messagePlural: "{{count}} mensagens",

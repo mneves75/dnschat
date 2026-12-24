@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import { execSync } from "node:child_process";
 
 type PackageJson = {
   dependencies?: Record<string, string>;
@@ -56,16 +55,6 @@ function satisfiesFloor(installed: string, floor: string): boolean {
   return iPatch >= fPatch;
 }
 
-function trackedSourceFiles(): string[] {
-  return execSync("git ls-files app src", { encoding: "utf8" })
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(
-      (path) =>
-        (path.endsWith(".ts") || path.endsWith(".tsx")) && fs.existsSync(path),
-    );
-}
-
 describe("repo policy: dependency hygiene", () => {
   it("pins development to supported Node LTS lines", () => {
     const pkg = readPackageJson();
@@ -94,7 +83,7 @@ describe("repo policy: dependency hygiene", () => {
     // declared there would look enforced while resolving to a vulnerable version.
     expect(pkg.overrides).toBeUndefined();
 
-    for (const name of ["brace-expansion", "js-yaml", "uuid", "ws"]) {
+    for (const name of ["brace-expansion", "js-yaml", "ws"]) {
       expect(overrides[name]).toBeDefined();
     }
   });
@@ -148,24 +137,5 @@ describe("repo policy: dependency hygiene", () => {
       return;
     }
     expect(typeof uuid.v4).toBe("function");
-  });
-
-  it("does not import native Expo modules unless their JS and iOS native dependencies are present", () => {
-    const pkg = readPackageJson();
-    const podfileLock = fs.existsSync("ios/Podfile.lock")
-      ? fs.readFileSync("ios/Podfile.lock", "utf8")
-      : "";
-    const expoImageImports = trackedSourceFiles().filter((file) => {
-      const content = fs.readFileSync(file, "utf8");
-      return /from\s+["']expo-image["']|require\(["']expo-image["']\)/.test(
-        content,
-      );
-    });
-
-    const importsExpoImage = expoImageImports.length > 0;
-    expect(typeof pkg.dependencies?.["expo-image"] === "string").toBe(
-      importsExpoImage,
-    );
-    expect(!importsExpoImage || podfileLock.includes("ExpoImage")).toBe(true);
   });
 });

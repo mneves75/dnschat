@@ -1,6 +1,6 @@
 # Installation
 
-This repo builds DNSChat `4.4.8` build `93` (React Native `0.86.3`, Expo SDK `57`, `expo@57.0.24`, React `19.2.3`).
+This repo builds DNSChat `5.0.0` build `96` (React Native `0.88.2`, Expo SDK `58`, `expo@58.1.5`, React `19.3.0`).
 
 Prereqs:
 
