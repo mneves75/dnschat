@@ -17,7 +17,6 @@ import {
   StyleSheet,
   ScrollView,
   Text,
-  TouchableWithoutFeedback,
   View,
   useWindowDimensions,
 } from "react-native";
@@ -196,17 +195,20 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
       onRequestClose={onClose}
       accessibilityViewIsModal
     >
-      <TouchableWithoutFeedback onPress={onClose} focusable={false}>
-        <Animated.View
-          style={[
-            styles.backdrop,
-            { opacity: progress, backgroundColor: colors.backdrop },
-          ]}
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
-      </TouchableWithoutFeedback>
+      {/* A touchable would be focusable on the web, and the Modal moves focus to
+          the first element that accepts it. */}
+      <Animated.View
+        testID="sheet-backdrop"
+        onStartShouldSetResponder={() => true}
+        onResponderRelease={onClose}
+        style={[
+          styles.backdrop,
+          { opacity: progress, backgroundColor: colors.backdrop },
+        ]}
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      />
 
       <Animated.View
         style={[

@@ -44,6 +44,12 @@ subdivision flags, and `H8` split least-privilege `pages.yml` jobs) are fixed;
 remaining defense-in-depth items (`H1`, `H4`–`H7`, `H9`–`H13`) are tracked in
 the report.
 
+Release `5.0.0` (build `96`) was reviewed again by two independent models: no
+Critical or High issue. The key-handling model was rewritten because two of its
+invariants could never fail, and the real service is now checked against it. That
+work found one defect, now fixed: with two different keys on the device, history
+written with the second one was treated as corrupt. See section 9 of the report.
+
 The September 2026 audit covers native DNS parsing, encrypted-storage corruption
 handling, model-output rendering, dependency/secret checks and verification
 scripts. See `docs/technical/AUDIT-PLAN-2026-09.md` for scope and `MEMORY.md` for

@@ -345,6 +345,7 @@ export const enUS = {
         title: "No Conversations Yet",
         subtitle: "Your conversations will appear here after you start one.",
       },
+      noMessages: "No messages yet",
       badges: {
         messageSingular: "{{count}} message",
         messagePlural: "{{count}} messages",

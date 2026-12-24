@@ -41,14 +41,18 @@ unauthenticated-transport decisions in `SECURITY.md`.
 
 ### Fixed
 
+- If the device held two different keys (an older build installed while a key move
+  was unfinished), history written with the second key looked corrupt and was set
+  aside. It now opens, because reading tries both keys.
 - **Layout shift, chat list and Logs:** skeleton rows had their own sizes, so
-  the list jumped when data arrived. They now use the real rows' boxes.
+  the list jumped when data arrived. They now use the real rows' boxes. A chat
+  without messages has the same row height as the others.
 - **Layout shift, chat titles, previews and log rows:** long text could wrap and
   change the row height. Titles and previews hold one line, and log text has
   explicit line heights.
 - **Layout shift, Settings:** empty rows left stray separators in form sections,
   and the transport result vanished during each new test, moving the sections
-  below it twice. The last result now stays until the next one arrives.
+  below it twice. The last result now stays, dimmed, until the next one arrives.
 - **Layout shift, site:** images declare their size, text no longer waits for
   the script, and nothing moves on load or scroll in light or dark mode. The
   hero also stays still when the language changes.
@@ -57,7 +61,7 @@ unauthenticated-transport decisions in `SECURITY.md`.
 - A first message with line breaks gave the chat a multi-line title, which could
   push the action sheet's buttons out of view. Titles are one line and never cut
   an emoji in half, sheet headers are capped, and sheets grow with text size.
-- On the web, Tab reached the unlabeled backdrop of an open sheet.
+- On the web, the unlabeled backdrop of an open sheet could take the focus.
 - Site: captions a visitor turned off stay off after a language change, and
   colors no longer depend on `light-dark()`, which older browsers lack.
 - The skeleton shimmer snapped back at the end of each cycle; it now reverses.

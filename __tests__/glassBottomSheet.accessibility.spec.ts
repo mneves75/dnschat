@@ -19,7 +19,6 @@ jest.mock("react-native", () => {
   };
   return {
     ...actual,
-    TouchableWithoutFeedback: stub("TouchableWithoutFeedback"),
     Animated: {
       Value: class AnimatedValue {
         setValue = noop;
@@ -165,6 +164,8 @@ const { CheckmarkIcon } =
 type Props = Record<string, unknown>;
 const byType = (type: string) => (node: ReactTestInstance) =>
   node.type === type;
+const backdropNode = (node: ReactTestInstance) =>
+  byType("Animated.View")(node) && node.props["testID"] === "sheet-backdrop";
 const byProps = (expected: Props) => (node: ReactTestInstance) =>
   typeof node.type === "string" &&
   Object.entries(expected).every(([key, value]) => node.props[key] === value);
@@ -209,9 +210,7 @@ describe("GlassBottomSheet accessibility behavior", () => {
 
     const modal = tree.root.find(byType("Modal"));
     expect(modal.props["accessibilityViewIsModal"]).toBe(true);
-    const backdrop = tree.root
-      .find(byType("TouchableWithoutFeedback"))
-      .find(byType("Animated.View"));
+    const backdrop = tree.root.find(backdropNode);
     expect(backdrop.props["accessible"]).toBe(false);
     expect(backdrop.props["accessibilityElementsHidden"]).toBe(true);
     expect(backdrop.props["importantForAccessibility"]).toBe(
@@ -258,9 +257,7 @@ describe("GlassBottomSheet accessibility behavior", () => {
     expect(closed.toJSON()).toBeNull();
 
     const open = render(sheet({ onClose }));
-    act(() =>
-      open.root.find(byType("TouchableWithoutFeedback")).props["onPress"](),
-    );
+    act(() => open.root.find(backdropNode).props["onResponderRelease"]());
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

@@ -97,7 +97,7 @@ const GlassChatItem: React.FC<ChatItemProps> = ({
   const previewText =
     lastMessage?.status === "error"
       ? t("screen.chat.errorMessage")
-      : (lastMessage?.content ?? "");
+      : (lastMessage?.content ?? t("screen.glassChatList.noMessages"));
   const messageCount = chat.messages.length;
   const displayTitle = displayChatTitle(chat.title, t);
   const timeAgo = formatDistanceToNow(chat.createdAt, {
@@ -185,18 +185,17 @@ const GlassChatItem: React.FC<ChatItemProps> = ({
             {displayTitle}
           </Text>
 
-          {lastMessage && (
-            <Text
-              style={[
-                styles.chatPreview,
-                typography.subheadline,
-                { color: palette.textSecondary },
-              ]}
-              numberOfLines={1}
-            >
-              {previewText.slice(0, MAX_PREVIEW_CHARS)}
-            </Text>
-          )}
+          {/* An empty chat keeps both lines, so its row never changes height. */}
+          <Text
+            style={[
+              styles.chatPreview,
+              typography.subheadline,
+              { color: palette.textSecondary },
+            ]}
+            numberOfLines={1}
+          >
+            {previewText.slice(0, MAX_PREVIEW_CHARS)}
+          </Text>
 
           <View style={styles.chatMeta}>
             <Text
@@ -210,23 +209,22 @@ const GlassChatItem: React.FC<ChatItemProps> = ({
             </Text>
 
             <View style={styles.chatBadges}>
-              {messageCount > 0 && (
-                <View
+              <View
+                style={[
+                  styles.messageBadge,
+                  { backgroundColor: palette.assistantBubble },
+                  messageCount === 0 && styles.hidden,
+                ]}
+              >
+                <Text
                   style={[
-                    styles.messageBadge,
-                    { backgroundColor: palette.assistantBubble },
+                    styles.messageBadgeText,
+                    { color: palette.textPrimary },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.messageBadgeText,
-                      { color: palette.textPrimary },
-                    ]}
-                  >
-                    {messageBadgeLabel}
-                  </Text>
-                </View>
-              )}
+                  {messageBadgeLabel}
+                </Text>
+              </View>
             </View>
           </View>
         </View>
@@ -727,6 +725,9 @@ const styles = StyleSheet.create({
   chatBadges: {
     flexDirection: "row",
     gap: 6,
+  },
+  hidden: {
+    opacity: 0,
   },
   messageBadge: {
     paddingHorizontal: 8,

@@ -84,12 +84,22 @@ const i18nAriaLabelElements = document.querySelectorAll(
 const i18nAltElements = document.querySelectorAll("[data-i18n-alt]");
 const videoElements = document.querySelectorAll("video");
 
+// Videos whose captions the visitor turned off. This script always leaves one
+// track showing, so only the visitor's own choice can leave none.
+const captionsOff = new WeakSet();
+videoElements.forEach((video) => {
+  video.textTracks.addEventListener("change", () => {
+    const showing = [...video.textTracks].some(
+      ({ mode }) => mode === "showing",
+    );
+    captionsOff[showing ? "delete" : "add"](video);
+  });
+});
+
 const syncCaptionTracks = (language) => {
   videoElements.forEach((video) => {
     const tracks = [...video.querySelectorAll('track[kind="captions"]')];
-    const hiddenByVisitor =
-      video.currentTime > 0 &&
-      !tracks.some((track) => track.track?.mode === "showing");
+    const hiddenByVisitor = captionsOff.has(video);
     tracks.forEach((track) => {
       const trackLanguage = track.getAttribute("srclang") || track.srclang;
       const isSelected = trackLanguage === language;

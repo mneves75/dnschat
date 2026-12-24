@@ -1,5 +1,5 @@
 {
-  "inspected_at": "2026-09-04",
+  "inspected_at": "2026-12-24",
   "project_type": "expo",
   "is_react_native": true,
   "is_ios": true,
@@ -12,9 +12,9 @@
   "runtime": "Node 24",
   "package_manager": "pnpm",
   "key_packages": {
-    "expo": "57",
-    "react-native": "0.86.3",
-    "react": "19.2.3"
+    "expo": "58",
+    "react-native": "0.88.2",
+    "react": "19.3.0"
   },
   "startup_command": "pnpm run start",
   "build_commands": {

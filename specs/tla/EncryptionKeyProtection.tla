@@ -33,6 +33,7 @@ VARIABLES
   history,      \* key the stored history needs
   created,      \* keys generated so far
   cached,       \* key held in memory
+  spare,        \* different second key held in memory, only for reading
   read,         \* step of the shared read flight
   readKey,      \* key that flight is going to return
   create,       \* step of the shared create flight
@@ -42,14 +43,14 @@ VARIABLES
 
 seen == <<primaryRead, stagedRead>>
 store == <<primary, deviceOnly, staged, marker, seen>>
-vars == <<store, history, created, cached, read, readKey, create, newKey, pc, got>>
+vars == <<store, history, created, cached, spare, read, readKey, create, newKey, pc, got>>
 
 TypeOK ==
   /\ primary \in Keys /\ staged \in Keys /\ history \in Keys
   /\ deviceOnly \in BOOLEAN /\ marker \in BOOLEAN
   /\ primaryRead \in BOOLEAN /\ stagedRead \in BOOLEAN
   /\ created \in 0..MaxCreated
-  /\ cached \in Keys /\ readKey \in Keys /\ newKey \in Keys
+  /\ cached \in Keys /\ spare \in Keys /\ readKey \in Keys /\ newKey \in Keys
   /\ read \in {"off", "read", "sawPrimary", "sawStaged", "stage", "verifyCopy", "delete",
               "readd", "verifyKey", "restore", "mark", "unstage", "done"}
   /\ create \in {"off", "check", "write", "mark", "done", "refused"}
@@ -66,7 +67,7 @@ Init ==
      \/ primary = 1 /\ staged = 2 /\ deviceOnly = FALSE /\ marker \in BOOLEAN /\ history \in {0, 1, 2}
   /\ primaryRead = FALSE /\ stagedRead = FALSE
   /\ created = 0
-  /\ cached = 0
+  /\ cached = 0 /\ spare = 0
   /\ read = "off" /\ readKey = 0
   /\ create = "off" /\ newKey = 0
   /\ pc = [a \in Actors |-> "idle"]
@@ -86,7 +87,7 @@ Begin(a) ==
      ELSE /\ pc' = [pc EXCEPT ![a] = "reading"]
           /\ read' = IF read = "off" THEN "read" ELSE read
           /\ UNCHANGED got
-  /\ UNCHANGED <<store, history, created, cached, readKey, create, newKey>>
+  /\ UNCHANGED <<store, history, created, cached, spare, readKey, create, newKey>>
 
 \* The caller resumes after its read flight; others may have run in between.
 Resume(a) ==
@@ -110,7 +111,7 @@ Resume(a) ==
         /\ pc' = [pc EXCEPT ![a] = "creating"]
         /\ create' = IF create = "off" THEN "check" ELSE create
         /\ UNCHANGED <<cached, got>>
-  /\ UNCHANGED <<store, history, created, read, readKey, newKey>>
+  /\ UNCHANGED <<store, history, created, spare, read, readKey, newKey>>
 
 \* A writer stores history encrypted with the key it received.
 Finish(a) ==
@@ -118,7 +119,7 @@ Finish(a) ==
   /\ history' = IF pc[a] = "using" /\ a \in Writers THEN got[a] ELSE history
   /\ pc' = [pc EXCEPT ![a] = "idle"]
   /\ got' = [got EXCEPT ![a] = 0]
-  /\ UNCHANGED <<store, created, cached, read, readKey, create, newKey>>
+  /\ UNCHANGED <<store, created, cached, spare, read, readKey, create, newKey>>
 
 ------------------------------------------------------------------------------
 (* Read flight. "Deferred" is any failed SecureStore call: the key is still *)
@@ -136,10 +137,12 @@ ReadOneEntry ==
   /\ read = "read"
   /\ \/ SeePrimary /\ readKey' = primary /\ read' = "sawPrimary"
      \/ SeeStaged /\ readKey' = staged /\ read' = "sawStaged"
+  /\ UNCHANGED spare
   /\ EntriesUnchanged /\ ReadUnchanged
 
 Decide(key, copy) ==
   /\ readKey' = IF key # 0 THEN key ELSE copy
+  /\ spare' = IF key # 0 /\ copy \notin {0, key} THEN copy ELSE spare
   /\ read' = CASE key = 0 /\ copy = 0       -> "done"
                [] key = 0 /\ copy # 0       -> "readd"
                [] key # 0 /\ copy \notin {0, key} -> "done"
@@ -156,61 +159,61 @@ StageCopy ==
   /\ read = "stage"
   /\ staged' = readKey /\ stagedRead' = FALSE
   /\ read' = "verifyCopy"
-  /\ UNCHANGED <<primary, primaryRead, deviceOnly, marker, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED <<primary, primaryRead, deviceOnly, marker, readKey>> /\ UNCHANGED spare /\ ReadUnchanged
 
 VerifyCopy ==
   /\ read = "verifyCopy"
   /\ SeeStaged
   /\ read' = "delete"
-  /\ UNCHANGED readKey /\ EntriesUnchanged /\ ReadUnchanged
+  /\ UNCHANGED readKey /\ EntriesUnchanged /\ UNCHANGED spare /\ ReadUnchanged
 
 DeletePrimary ==
   /\ read = "delete"
   /\ primary' = 0 /\ primaryRead' = FALSE /\ deviceOnly' = FALSE
   /\ read' = "readd"
-  /\ UNCHANGED <<staged, stagedRead, marker, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED <<staged, stagedRead, marker, readKey>> /\ UNCHANGED spare /\ ReadUnchanged
 
 ReaddDeviceOnly ==
   /\ read = "readd"
   /\ primary' = readKey /\ primaryRead' = FALSE /\ deviceOnly' = TRUE
   /\ read' = "verifyKey"
-  /\ UNCHANGED <<staged, stagedRead, marker, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED <<staged, stagedRead, marker, readKey>> /\ UNCHANGED spare /\ ReadUnchanged
 
 VerifyKey ==
   /\ read = "verifyKey"
   /\ SeePrimary
   /\ read' = "mark"
-  /\ UNCHANGED readKey /\ EntriesUnchanged /\ ReadUnchanged
+  /\ UNCHANGED readKey /\ EntriesUnchanged /\ UNCHANGED spare /\ ReadUnchanged
 
 \* The write fails, or reading it back fails or does not match.
 ReaddFails ==
   /\ read \in {"readd", "verifyKey"}
   /\ read' = "restore"
-  /\ UNCHANGED <<store, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED <<store, readKey>> /\ UNCHANGED spare /\ ReadUnchanged
 
 RestoreForOlderBuild ==
   /\ read = "restore"
   /\ primary' = readKey /\ primaryRead' = FALSE
   /\ deviceOnly' = (primary # 0 /\ deviceOnly)
   /\ read' = "done"
-  /\ UNCHANGED <<staged, stagedRead, marker, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED <<staged, stagedRead, marker, readKey>> /\ UNCHANGED spare /\ ReadUnchanged
 
 MarkProtected ==
   /\ read = "mark"
   /\ marker' = TRUE
   /\ read' = "unstage"
-  /\ UNCHANGED <<primary, deviceOnly, staged, seen, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED <<primary, deviceOnly, staged, seen, readKey>> /\ UNCHANGED spare /\ ReadUnchanged
 
 DropCopy ==
   /\ read = "unstage"
   /\ staged' = 0 /\ stagedRead' = FALSE
   /\ read' = "done"
-  /\ UNCHANGED <<primary, primaryRead, deviceOnly, marker, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED <<primary, primaryRead, deviceOnly, marker, readKey>> /\ UNCHANGED spare /\ ReadUnchanged
 
 Deferred ==
   /\ read \in {"stage", "verifyCopy", "delete", "restore", "mark", "unstage"}
   /\ read' = "done"
-  /\ UNCHANGED <<store, readKey>> /\ ReadUnchanged
+  /\ UNCHANGED <<store, readKey>> /\ UNCHANGED spare /\ ReadUnchanged
 
 SettleRead ==
   /\ read = "done"
@@ -218,12 +221,12 @@ SettleRead ==
   /\ readKey' = 0
   /\ pc' = [a \in Actors |-> IF pc[a] = "reading" THEN "settled" ELSE pc[a]]
   /\ got' = [a \in Actors |-> IF pc[a] = "reading" THEN readKey ELSE got[a]]
-  /\ UNCHANGED <<store, history, created, cached, create, newKey>>
+  /\ UNCHANGED <<store, history, created, cached, spare, create, newKey>>
 
 ------------------------------------------------------------------------------
 (* Create flight *)
 
-CreateUnchanged == UNCHANGED <<history, read, readKey, pc, got>>
+CreateUnchanged == UNCHANGED <<history, spare, read, readKey, pc, got>>
 
 CheckHistory ==
   /\ create = "check"
@@ -263,13 +266,13 @@ SettleCreate ==
               IF pc[a] # "creating" THEN pc[a]
               ELSE IF create = "done" THEN "using" ELSE "refused"]
   /\ got' = [a \in Actors |-> IF pc[a] = "creating" THEN newKey ELSE got[a]]
-  /\ UNCHANGED <<store, history, created, cached, read, readKey>>
+  /\ UNCHANGED <<store, history, created, cached, spare, read, readKey>>
 
 ------------------------------------------------------------------------------
 
 \* The process dies: memory is gone, storage stays as it was.
 Killed ==
-  /\ cached' = 0
+  /\ cached' = 0 /\ spare' = 0
   /\ read' = "off" /\ readKey' = 0
   /\ create' = "off" /\ newKey' = 0
   /\ pc' = [a \in Actors |-> "idle"]
@@ -310,7 +313,14 @@ BothKeysKept ==
 
 \* Everyone holding a key holds the same one, and it is the stored one.
 OneKeyInUse ==
-  \A a \in Actors : pc[a] = "using" => Stored(got[a])
+  \A a, b \in Actors :
+    (pc[a] = "using" /\ pc[b] = "using") => (got[a] = got[b] /\ Stored(got[a]))
+
+\* Whoever may read holds a key that opens the history, or the spare does. If it
+\* did not, the app would set the history aside as corrupt.
+HistoryIsReadable ==
+  \A a \in Readers :
+    (pc[a] = "using" /\ history # 0) => history \in {got[a], spare}
 
 \* The marker only claims what is true, so no launch skips a pending move.
 MarkerIsHonest ==

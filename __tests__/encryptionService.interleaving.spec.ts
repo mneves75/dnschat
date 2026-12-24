@@ -35,9 +35,28 @@ const MARKER = "dnschat.encryption_key.protection";
 const LEGACY_HEX = "ab".repeat(ENCRYPTION_CONSTANTS.KEY_LENGTH);
 const LEFTOVER_HEX = "cd".repeat(ENCRYPTION_CONSTANTS.KEY_LENGTH);
 
-/** What the keychain holds before the first launch. */
-const STARTS = ["new install", "legacy key", "two keys"] as const;
-type Start = (typeof STARTS)[number];
+/** What the device holds before the first launch. */
+const STARTS = {
+  "a new install": {},
+  "a legacy key": { primary: LEGACY_HEX },
+  "a legacy key with history": { primary: LEGACY_HEX, history: LEGACY_HEX },
+  "two keys": { primary: LEGACY_HEX, staged: LEFTOVER_HEX },
+  "two keys, history under the stored one": {
+    primary: LEGACY_HEX,
+    staged: LEFTOVER_HEX,
+    history: LEGACY_HEX,
+  },
+  "two keys, history under the other one": {
+    primary: LEGACY_HEX,
+    staged: LEFTOVER_HEX,
+    history: LEFTOVER_HEX,
+  },
+} satisfies Record<
+  string,
+  { primary?: string; staged?: string; history?: string }
+>;
+type Start = keyof typeof STARTS;
+const START_NAMES = Object.keys(STARTS) as Start[];
 
 type Caller = "encrypt" | "decrypt";
 type Observation = { state: Record<string, unknown> };
@@ -123,11 +142,23 @@ class Device {
   }
 
   start(from: Start) {
-    if (from !== "new install")
-      this.keychain.set(KEY, { v: LEGACY_HEX, only: false });
-    if (from === "two keys")
-      this.keychain.set(STAGED, { v: LEFTOVER_HEX, only: true });
-    this.observe({ history: 0 });
+    const start: { primary?: string; staged?: string; history?: string } =
+      STARTS[from];
+    if (start.primary)
+      this.keychain.set(KEY, { v: start.primary, only: false });
+    if (start.staged)
+      this.keychain.set(STAGED, { v: start.staged, only: true });
+    if (start.history) {
+      const nonce = new Uint8Array(ENCRYPTION_CONSTANTS.IV_LENGTH).fill(9);
+      const cipher = aes
+        .gcm(hashUtils.hexToBytes(start.history), nonce)
+        .encrypt(hashUtils.utf8ToBytes("history"));
+      this.storage.set(
+        STORAGE_CONSTANTS.CHATS_KEY,
+        `enc:v1:${hashUtils.bytesToHex(nonce)}:${hashUtils.bytesToHex(cipher)}`,
+      );
+    }
+    this.observe({ history: this.keyNumbers.get(start.history ?? "") ?? 0 });
   }
 
   /** Loads a fresh copy of the service, as a new process would. */
@@ -240,26 +271,34 @@ async function runDevice(
 
 afterEach(() => jest.restoreAllMocks());
 
+/** Random timing, so the two key entries answer in either order. */
+const anyRun = fc.record({
+  from: fc.constantFrom(...START_NAMES),
+  callers: fc.array(fc.constantFrom<Caller>("encrypt", "decrypt"), {
+    minLength: 1,
+    maxLength: 3,
+  }),
+  delays: fc.array(fc.constantFrom(0, 1, 3, 40), {
+    minLength: 1,
+    maxLength: 12,
+  }),
+  stagger: fc.nat(24),
+  failAt: fc.integer({ min: -1, max: 14 }),
+  killAt: fc.integer({ min: -1, max: 14 }),
+});
+
 it("keeps stored history readable across interleaving, keychain failures and kills", async () => {
   await fc.assert(
     fc.asyncProperty(
-      fc.constantFrom(...STARTS),
-      fc.array(fc.constantFrom<Caller>("encrypt", "decrypt"), {
-        minLength: 1,
-        maxLength: 4,
-      }),
-      fc.array(fc.constantFrom(0, 1, 3, 40), { minLength: 1, maxLength: 12 }),
-      fc.nat(24),
-      fc.integer({ min: -1, max: 14 }),
-      fc.integer({ min: -1, max: 14 }),
-      async (from, callers, delays, stagger, failAt, killAt) => {
+      anyRun,
+      async ({ from, callers, delays, stagger, failAt, killAt }) => {
         const device = new Device(delays, failAt, killAt);
         const result = await runDevice(from, callers, stagger, device);
         expect(result.recovered).toBe(result.hadHistory ? "history" : null);
         expect(result.rewritten).toBe("history");
       },
     ),
-    { numRuns: 60 },
+    { numRuns: 100 },
   );
 });
 
@@ -292,34 +331,49 @@ const hasEverystate =
   const serialize = (trace: readonly Observation[]) =>
     trace.map((step) => JSON.stringify(step)).join("\n");
 
-  const record = async (
-    from: Start,
-    { failAt = -1, killAt = -1, stagger = 0 } = {},
-  ) => {
+  const record = async (from: Start, { failAt = -1, killAt = -1 } = {}) => {
     const device = new Device([0, 3, 1, 40, 2, 0, 1], failAt, killAt);
     const callers: Caller[] = ["encrypt", "decrypt", "encrypt"];
-    await runDevice(from, callers, stagger, device);
+    await runDevice(from, callers, 0, device);
     return device.trace;
   };
 
-  it.each(STARTS)(
+  const rejectedByModel = async (runs: ReadonlySet<string>) => {
+    const rejected = await Promise.all(
+      [...runs].map(async (run) => ((await conform(run)) === 0 ? [] : [run])),
+    );
+    return rejected.flat();
+  };
+
+  it.each(START_NAMES)(
     "match the model from %s, whichever call fails or kills the app",
     async (from) => {
       const runs = new Set<string>();
       for (let at = 0; at < 12; at++) {
         runs.add(serialize(await record(from, { failAt: at })));
         runs.add(serialize(await record(from, { killAt: at })));
-        runs.add(serialize(await record(from, { stagger: at * 2 })));
       }
-      const rejected = await Promise.all(
-        [...runs].map(async (run) => ((await conform(run)) === 0 ? [] : [run])),
-      );
-      expect(rejected.flat()).toEqual([]);
+      expect(await rejectedByModel(runs)).toEqual([]);
     },
   );
 
+  it("match the model under random timing, with either entry answering first", async () => {
+    const runs = new Set<string>();
+    const answeredFirst = new Set<string>();
+    for (const run of fc.sample(anyRun, 60)) {
+      const device = new Device(run.delays, run.failAt, run.killAt);
+      await runDevice(run.from, run.callers, run.stagger, device);
+      runs.add(serialize(device.trace));
+      const first = device.trace[1]?.state;
+      if (first?.["primary"] && first["staged"])
+        answeredFirst.add(first["primaryRead"] ? "primary" : "staged");
+    }
+    expect(await rejectedByModel(runs)).toEqual([]);
+    expect([...answeredFirst].sort()).toEqual(["primary", "staged"]);
+  });
+
   it("reject a run that deletes the original key before copying it", async () => {
-    const trace = await record("legacy key");
+    const trace = await record("a legacy key");
     const copied = trace.findIndex((step) => step.state["staged"] === 1);
     expect(copied).toBeGreaterThan(0);
     const planted = trace.map((step, index) =>
@@ -333,7 +387,7 @@ const hasEverystate =
   it.each(["stagedRead", "primaryRead"])(
     "reject a run that removes an entry without the read-back in %s",
     async (flag) => {
-      const trace = await record("legacy key");
+      const trace = await record("a legacy key");
       const written = trace.findIndex((step) => step.state["staged"] === 1);
       const planted = trace.map((step, index) =>
         index >= written ? { state: { ...step.state, [flag]: false } } : step,

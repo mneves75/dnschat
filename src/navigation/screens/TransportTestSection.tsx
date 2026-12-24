@@ -67,13 +67,23 @@ function useTransportTest() {
   };
 }
 
-function TestResult({ failed, value }: TestOutcome) {
+/** `stale` is the previous outcome holding its place while a new test runs. */
+function TestResult({
+  failed,
+  value,
+  stale,
+}: TestOutcome & { stale: boolean }) {
   const { t } = useTranslation();
   const palette = useImessagePalette();
 
   return (
     <View
-      style={[styles.result, { backgroundColor: palette.highlight }]}
+      style={[
+        styles.result,
+        { backgroundColor: palette.highlight },
+        stale && styles.stale,
+      ]}
+      aria-hidden={stale}
       accessibilityRole={failed ? "alert" : undefined}
       accessibilityLiveRegion={failed ? "assertive" : "polite"}
     >
@@ -174,7 +184,7 @@ export function TransportTestSection() {
           );
         })}
       </View>
-      {state.outcome && <TestResult {...state.outcome} />}
+      {state.outcome && <TestResult {...state.outcome} stale={state.running} />}
     </Form.Section>
   );
 }
@@ -218,6 +228,9 @@ const styles = StyleSheet.create({
   },
   result: {
     padding: 16,
+  },
+  stale: {
+    opacity: 0.4,
   },
   resultText: {
     fontSize: 16,

@@ -123,10 +123,10 @@ describe("static site artifact contract", () => {
       makeTrack("pt-BR", true),
       makeTrack("en-US", false),
     ];
-    const videos = [
-      { querySelectorAll: () => tracks.slice(0, 2) },
-      { querySelectorAll: () => tracks.slice(2) },
-    ];
+    const videos = [tracks.slice(0, 2), tracks.slice(2)].map((own) => ({
+      querySelectorAll: () => own,
+      textTracks: { addEventListener: () => undefined },
+    }));
     const buttons = ["pt-BR", "en-US"].map((language) => ({
       dataset: { language },
       setAttribute: () => undefined,
