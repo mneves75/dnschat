@@ -7,13 +7,13 @@ const siteDir = path.join(repoRoot, "site");
 const defaultOutputDir = path.join(repoRoot, ".site-dist");
 
 const generatedAssets = Object.freeze({
-  "assets/posters/dnschat-launch-poster.png": path.join(
+  "assets/posters/dnschat-launch-poster.webp": path.join(
     repoRoot,
-    "marketing/video/out/dnschat-launch-poster.png",
+    "marketing/video/out/dnschat-launch-poster.webp",
   ),
-  "assets/posters/dnschat-tutorial-poster.png": path.join(
+  "assets/posters/dnschat-tutorial-poster.webp": path.join(
     repoRoot,
-    "marketing/video/out/dnschat-tutorial-poster.png",
+    "marketing/video/out/dnschat-tutorial-poster.webp",
   ),
   "assets/videos/dnschat-launch.mp4": path.join(
     repoRoot,

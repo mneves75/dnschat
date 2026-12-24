@@ -47,8 +47,8 @@ describe("static site artifact contract", () => {
     expect(localReferences).toContain("assets/videos/dnschat-launch.mp4");
     expect(localReferences).toContain("assets/videos/dnschat-tutorial.mp4");
     expect(Object.keys(generatedAssets).sort()).toEqual([
-      "assets/posters/dnschat-launch-poster.png",
-      "assets/posters/dnschat-tutorial-poster.png",
+      "assets/posters/dnschat-launch-poster.webp",
+      "assets/posters/dnschat-tutorial-poster.webp",
       "assets/videos/dnschat-launch.mp4",
       "assets/videos/dnschat-tutorial.mp4",
     ]);
@@ -137,7 +137,7 @@ describe("static site artifact contract", () => {
     const document = {
       documentElement: { lang: "pt-BR" },
       title: "",
-      querySelector: () => ({ setAttribute: () => undefined }),
+      querySelector: () => null,
       querySelectorAll: (selector: string) => {
         if (selector === "[data-language]") return buttons;
         if (selector === "video") return videos;
@@ -145,7 +145,7 @@ describe("static site artifact contract", () => {
       },
     };
 
-    const context = vm.createContext({ document, module: { exports: {} } });
+    const context = vm.createContext({ document });
     vm.runInContext(script, context);
 
     buttonListeners.get("en-US")?.();

@@ -2,12 +2,14 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <meta
       name="description"
       content="DNSChat envia prompts curtos por consultas DNS TXT, sem conta, chave de API ou rastreamento. DNS é infraestrutura observável."
     />
-    <meta name="theme-color" content="#111218" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; base-uri 'self'; connect-src 'none'; font-src 'self'; form-action 'none'; img-src 'self'; media-src 'self'; object-src 'none'; script-src 'self'; style-src 'self'"
@@ -42,11 +44,8 @@
     <main id="main">
       <section class="hero" id="top" aria-labelledby="hero-title">
         <div class="hero-copy">
-          <p class="eyebrow" data-i18n="heroEyebrow">Conversa curta. Transporte incomum. Limites claros.</p>
           <h1 id="hero-title" data-i18n="heroTitle">IA por DNS, sem conta e sem falsas promessas.</h1>
-          <p class="hero-lede" data-i18n="heroLede">
-            Envie prompts curtos como consultas DNS TXT e receba respostas no app. Sem chave de API, sem SDK de rastreamento e com histórico local criptografado.
-          </p>
+          <p class="hero-lede" data-i18n="heroLede">Envie prompts curtos como consultas DNS TXT e receba respostas no app. Sem chave de API, sem SDK de rastreamento e com histórico local criptografado.</p>
           <div class="hero-actions">
             <a class="button button-primary" href="#videos" data-i18n="watchDemo">Assistir à demonstração</a>
             <a
@@ -57,17 +56,14 @@
               data-i18n="viewSource"
             >Ver o código-fonte</a>
           </div>
-          <p class="truth-note" data-i18n="heroTruth">
-            Importante: DNS é infraestrutura observável. O serviço DNS selecionado pode registrar ou reter sua mensagem. Não envie segredos nem dados pessoais.
-          </p>
+          <p class="truth-note" data-i18n="heroTruth">Importante: DNS é infraestrutura observável. O serviço selecionado ou a rede pode observar, reter ou alterar consultas e respostas. Não envie segredos nem dados pessoais.</p>
         </div>
 
         <figure class="hero-visual">
           <picture>
             <source srcset="assets/signal-path-hero.avif" type="image/avif" />
-            <source srcset="assets/signal-path-hero.webp" type="image/webp" />
             <img
-              src="assets/signal-path-hero.png"
+              src="assets/signal-path-hero.webp"
               alt="Fluxo abstrato de um sinal percorrendo uma rede até retornar como resposta"
               data-i18n-alt="heroImageAlt"
               width="1672"
@@ -82,7 +78,6 @@
 
       <section class="product-section" id="produto" aria-labelledby="product-title">
         <div class="section-heading">
-          <p class="eyebrow" data-i18n="productEyebrow">O essencial, sem cadastro</p>
           <h2 id="product-title" data-i18n="productTitle">Projetado para uma tarefa simples.</h2>
           <p data-i18n="productIntro">O DNSChat mantém a experiência pequena: escreva, envie, acompanhe a rota e conserve o histórico no aparelho.</p>
         </div>
@@ -109,38 +104,27 @@
 
       <section class="how-section" id="como-funciona" aria-labelledby="how-title">
         <div class="section-heading">
-          <p class="eyebrow" data-i18n="howEyebrow">Como funciona</p>
           <h2 id="how-title" data-i18n="howTitle">Três etapas, uma fronteira de confiança visível.</h2>
         </div>
 
         <ol class="steps">
           <li>
-            <span aria-hidden="true">01</span>
-            <div>
-              <h3 data-i18n="stepOneTitle">Escreva uma mensagem curta</h3>
-              <p data-i18n="stepOneBody">O app valida o tamanho e prepara uma consulta DNS TXT.</p>
-            </div>
+            <h3 data-i18n="stepOneTitle">Escreva uma mensagem curta</h3>
+            <p data-i18n="stepOneBody">O app valida o tamanho e prepara uma consulta DNS TXT.</p>
           </li>
           <li>
-            <span aria-hidden="true">02</span>
-            <div>
-              <h3 data-i18n="stepTwoTitle">Envie pelo resolvedor selecionado</h3>
-              <p data-i18n="stepTwoBody">A mensagem deixa o aparelho e atravessa infraestrutura DNS observável.</p>
-            </div>
+            <h3 data-i18n="stepTwoTitle">Envie pelo resolvedor selecionado</h3>
+            <p data-i18n="stepTwoBody">A mensagem deixa o aparelho e atravessa infraestrutura DNS observável e não autenticada.</p>
           </li>
           <li>
-            <span aria-hidden="true">03</span>
-            <div>
-              <h3 data-i18n="stepThreeTitle">Leia e salve a resposta</h3>
-              <p data-i18n="stepThreeBody">A resposta TXT aparece na conversa e pode permanecer no histórico local criptografado.</p>
-            </div>
+            <h3 data-i18n="stepThreeTitle">Leia e salve a resposta</h3>
+            <p data-i18n="stepThreeBody">A resposta TXT aparece na conversa e pode permanecer no histórico local criptografado.</p>
           </li>
         </ol>
       </section>
 
       <section class="video-section" id="videos" aria-labelledby="videos-title">
         <div class="section-heading">
-          <p class="eyebrow" data-i18n="videosEyebrow">Veja antes de instalar</p>
           <h2 id="videos-title" data-i18n="videosTitle">Uma visão rápida e um passo a passo completo.</h2>
           <p data-i18n="videosIntro">Os vídeos usam apenas interfaces demonstrativas e efeitos sonoros; não contêm perfis reais nem dados pessoais.</p>
         </div>
@@ -158,7 +142,7 @@
               width="1280"
               height="720"
               playsinline
-              poster="assets/posters/dnschat-launch-poster.png"
+              poster="assets/posters/dnschat-launch-poster.webp"
               aria-describedby="launch-transcript"
             >
               <source src="assets/videos/dnschat-launch.mp4" type="video/mp4" />
@@ -196,7 +180,7 @@
               width="1280"
               height="720"
               playsinline
-              poster="assets/posters/dnschat-tutorial-poster.png"
+              poster="assets/posters/dnschat-tutorial-poster.webp"
               aria-describedby="tutorial-transcript"
             >
               <source src="assets/videos/dnschat-tutorial.mp4" type="video/mp4" />
@@ -226,11 +210,8 @@
 
       <section class="privacy-section" id="privacidade" aria-labelledby="privacy-title">
         <div class="privacy-statement">
-          <p class="eyebrow" data-i18n="privacyEyebrow">Privacidade sem ambiguidade</p>
           <h2 id="privacy-title" data-i18n="privacyTitle">Criptografia local não torna o DNS privado.</h2>
-          <p data-i18n="privacyBody">
-            O histórico armazenado pelo app é criptografado no aparelho. Durante o envio, porém, o conteúdo passa pelo serviço DNS selecionado e por infraestrutura de rede. Esses operadores podem observar, reter ou alterar consultas e respostas segundo práticas que o DNSChat não controla.
-          </p>
+          <p data-i18n="privacyBody">O histórico armazenado pelo app é criptografado no aparelho. Durante o envio, porém, o conteúdo passa pelo serviço DNS selecionado e por infraestrutura de rede. Esses operadores podem observar, reter ou alterar consultas e respostas segundo práticas que o DNSChat não controla.</p>
         </div>
         <aside aria-labelledby="safe-use-title">
           <h3 id="safe-use-title" data-i18n="safeUseTitle">Use com segurança</h3>
@@ -244,7 +225,6 @@
 
       <section class="source-section" aria-labelledby="source-title">
         <div>
-          <p class="eyebrow" data-i18n="sourceEyebrow">Código aberto para inspeção</p>
           <h2 id="source-title" data-i18n="sourceTitle">Confira as decisões, os limites e a implementação.</h2>
         </div>
         <a
