@@ -22,7 +22,6 @@ import type {
   ThemePreference,
 } from "./settingsStorage";
 import type { AccessibilityConfig } from "./AccessibilityContext";
-import { DNSLogService } from "../services/dnsLogService";
 import { validateDNSServer } from "../services/dnsServerValidation";
 import { devWarn } from "../utils/devLog";
 
@@ -135,26 +134,13 @@ function useSettingsContextValue(): SettingsContextValue {
     };
   }, []);
 
+  // Writes run one at a time; an updater that returns its input writes nothing.
   const persistSettings = async (
     updater: (previous: PersistedSettings) => PersistedSettings,
-  ): Promise<{
-    previous: PersistedSettings;
-    next: PersistedSettings;
-    changed: boolean;
-  }> => {
-    let outcome: {
-      previous: PersistedSettings;
-      next: PersistedSettings;
-      changed: boolean;
-    } | null = null;
-
+  ): Promise<void> => {
     const run = persistQueueRef.current.then(async () => {
-      const previous = settingsRef.current;
-      const next = updater(previous);
-      const changed = next !== previous;
-      outcome = { previous, next, changed };
-
-      if (!changed) {
+      const next = updater(settingsRef.current);
+      if (next === settingsRef.current) {
         return;
       }
 
@@ -171,172 +157,70 @@ function useSettingsContextValue(): SettingsContextValue {
       devWarn("[SettingsContext] Error saving settings", error);
       throw error;
     }
-
-    if (!outcome) {
-      const snapshot = settingsRef.current;
-      return { previous: snapshot, next: snapshot, changed: false };
-    }
-
-    return outcome;
   };
 
   const updateDnsServer = async (server: string) => {
-    const cleaned = sanitizeDnsServer(server);
-    let validatedServer: string;
-    try {
-      validatedServer = validateDNSServer(cleaned);
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : String(error ?? "Validation failed");
-      await DNSLogService.recordSettingsEvent(
-        "DNS server validation failed",
-        `${message}; inputLength=${server.length}`,
-      );
-      throw error;
-    }
-    const { previous, changed } = await persistSettings((current) =>
-      current.dnsServer === validatedServer
+    const dnsServer = validateDNSServer(sanitizeDnsServer(server));
+    await persistSettings((current) =>
+      current.dnsServer === dnsServer ? current : { ...current, dnsServer },
+    );
+  };
+
+  const updateEnableMockDNS = (enableMockDNS: boolean) =>
+    persistSettings((current) =>
+      current.enableMockDNS === enableMockDNS
+        ? current
+        : { ...current, enableMockDNS },
+    );
+
+  const applyRecommendedNetworkSettings = () =>
+    persistSettings((current) =>
+      current.dnsServer === DEFAULT_SETTINGS.dnsServer && !current.enableMockDNS
         ? current
         : {
             ...current,
-            dnsServer: validatedServer,
+            dnsServer: DEFAULT_SETTINGS.dnsServer,
+            enableMockDNS: false,
           },
     );
-    if (!changed) {
-      return;
-    }
-    await DNSLogService.recordSettingsEvent(
-      `DNS server set to ${validatedServer}`,
-      previous.dnsServer ? `previous: ${previous.dnsServer}` : undefined,
-    );
-  };
 
-  const updateEnableMockDNS = async (enable: boolean) => {
-    const { changed } = await persistSettings((current) =>
-      current.enableMockDNS === enable
+  const updateEnableHaptics = (enableHaptics: boolean) =>
+    persistSettings((current) =>
+      current.enableHaptics === enableHaptics
         ? current
-        : {
-            ...current,
-            enableMockDNS: enable,
-          },
+        : { ...current, enableHaptics },
     );
-    if (!changed) {
-      return;
-    }
-    await DNSLogService.recordSettingsEvent(
-      `Mock DNS ${enable ? "enabled" : "disabled"}`,
-    );
-  };
 
-  const applyRecommendedNetworkSettings = async () => {
-    const { previous, next, changed } = await persistSettings((current) => {
-      const updated: PersistedSettings = {
-        ...current,
-        dnsServer: DEFAULT_SETTINGS.dnsServer,
-        enableMockDNS: false,
-      };
-
-      return current.dnsServer === updated.dnsServer &&
-        current.enableMockDNS === updated.enableMockDNS
+  const updateLocale = (locale: string | null) => {
+    const preferredLocale = normalizePreferredLocale(locale);
+    return persistSettings((current) =>
+      current.preferredLocale === preferredLocale
         ? current
-        : updated;
-    });
-
-    if (!changed) {
-      return;
-    }
-
-    await DNSLogService.recordSettingsEvent(
-      `Recommended onboarding network profile applied`,
-      `dnsServer: ${previous.dnsServer} -> ${next.dnsServer}; mockDNS: ${previous.enableMockDNS} -> ${next.enableMockDNS}`,
+        : { ...current, preferredLocale },
     );
   };
 
-  const updateEnableHaptics = async (enable: boolean) => {
-    const { changed } = await persistSettings((current) =>
-      current.enableHaptics === enable
+  const updateThemePreference = (preference: ThemePreference) => {
+    const themePreference = normalizeThemePreference(preference);
+    return persistSettings((current) =>
+      current.themePreference === themePreference
         ? current
-        : {
-            ...current,
-            enableHaptics: enable,
-          },
-    );
-    if (!changed) {
-      return;
-    }
-    await DNSLogService.recordSettingsEvent(
-      `Haptics ${enable ? "enabled" : "disabled"}`,
+        : { ...current, themePreference },
     );
   };
 
-  const updateLocale = async (locale: string | null) => {
-    const normalized = normalizePreferredLocale(locale);
-    const { changed } = await persistSettings((current) =>
-      current.preferredLocale === normalized
+  const updateAccessibility = (accessibility: AccessibilityConfig) =>
+    persistSettings((current) =>
+      areAccessibilityConfigsEqual(current.accessibility, accessibility)
         ? current
-        : {
-            ...current,
-            preferredLocale: normalized,
-          },
+        : { ...current, accessibility },
     );
-    if (!changed) {
-      return;
-    }
-    await DNSLogService.recordSettingsEvent(
-      `Preferred locale set to ${normalized ?? "system default"}`,
-    );
-  };
 
-  const updateThemePreference = async (preference: ThemePreference) => {
-    const normalized = normalizeThemePreference(preference);
-    const { changed } = await persistSettings((current) =>
-      current.themePreference === normalized
-        ? current
-        : {
-            ...current,
-            themePreference: normalized,
-          },
-    );
-    if (!changed) {
-      return;
-    }
-    await DNSLogService.recordSettingsEvent(
-      `Theme preference set to ${normalized}`,
-    );
-  };
-
-  const updateAccessibility = async (
-    accessibilityConfig: AccessibilityConfig,
-  ) => {
-    const { changed } = await persistSettings((current) =>
-      areAccessibilityConfigsEqual(current.accessibility, accessibilityConfig)
-        ? current
-        : {
-            ...current,
-            accessibility: accessibilityConfig,
-          },
-    );
-    if (!changed) {
-      return;
-    }
-    await DNSLogService.recordSettingsEvent(
-      `Accessibility settings updated: ${JSON.stringify(accessibilityConfig)}`,
-    );
-  };
-
-  const resetSettings = async () => {
-    const defaults: PersistedSettings = {
+  const resetSettings = () =>
+    persistSettings(() => ({
       ...DEFAULT_SETTINGS,
       accessibility: { ...DEFAULT_SETTINGS.accessibility },
-    };
-    const { changed } = await persistSettings(() => defaults);
-    if (!changed) {
-      return;
-    }
-    await DNSLogService.recordSettingsEvent("Settings reset to defaults");
-  };
+    }));
 
   const activeLocale = resolveLocale(settings.preferredLocale ?? systemLocale);
 

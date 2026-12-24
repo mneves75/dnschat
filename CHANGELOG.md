@@ -53,6 +53,8 @@ unauthenticated-transport decisions in `SECURITY.md`.
   an ast-grep rule rejects style functions on animated components.
 - Bottom sheets were solid light blue on iOS and showed a grey frame on Android.
   Glass was drawn over an opaque sheet; the sheet is now the plain surface.
+- Changing a setting added a false "DNS query, NATIVE, 0 ms" to Logs and to its count.
+  Logs now hold only real queries.
 - The chat list showed when a chat was created, not its last message. It now shows
   the last activity and sorts by it.
 - On Android the tab bar followed the system theme, so it stayed light with the app
