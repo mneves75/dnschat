@@ -4,19 +4,22 @@ To upload your DNSChat iOS app to TestFlight, you'll need to follow these steps:
 
 ## Release state
 
-- **Repository target:** `5.0.0` build `96`, staging tag `v5.0.0-beta1`. Not
-  uploaded; `4.5.0` build `95` was not uploaded either. CI archives the unsigned
-  app for simulator and device (`ios.yml`). See `MEMORY.md` for its evidence.
-- **Latest validated TestFlight artifact:** `4.4.9` build `94`, tagged
+- **Latest validated TestFlight artifact:** `5.0.0` build `96`, tagged
+  `v5.0.0-beta1` from `fc958bd`, processed `VALID` on `2026-12-24`. The `ios`
+  workflow archived it unsigned with Xcode `27.3` (`27C47`); it was signed locally
+  with the existing store profile. No source maps, no ATS local-networking
+  exception. Strict validation reports `0` errors and `0` warnings, both test
+  notes are saved, and Apple reports `IN_BETA_TESTING`. Internal testers only.
+  `4.5.0` build `95` was never uploaded.
+- **Previous validated TestFlight artifact:** `4.4.9` build `94`, tagged
   `v4.4.9-beta1` from `1ddfe09`, processed `VALID` on `2026-09-30`.
   Stable Xcode `27.0` (`27A266a`), strict signing verification, no source maps,
   no ATS local-networking exception, and preserved historical signing/keychain
   namespace. Strict TestFlight validation reports `0` errors and `0` warnings;
   `en-US` and `pt-BR` notes are saved. Apple reports `IN_BETA_TESTING`, with
   complete internal-group membership lookup. External beta review and production
-  submission were not performed. Android CI encountered a corrupt NDK download
-  before compilation; its failed job is being retried.
-- **Previous validated TestFlight artifact:** `4.4.8` build `93`, tagged
+  submission were not performed.
+- **Earlier validated TestFlight artifact:** `4.4.8` build `93`, tagged
   `v4.4.8-beta1` at `157659e` and processed `VALID` on `2026-09-23`.
   Archived with stable Xcode `27.0` (the host's selected Xcode was a beta, so
   the build used `DEVELOPER_DIR`). Strict validation reports `0` errors and
@@ -310,7 +313,17 @@ After upload:
 3. **Feedback**: Collect user feedback through TestFlight
 4. **Iterate**: Upload new builds for continuous testing
 
-### What to test for 4.4.9 build 94
+### What to test for 5.0.0 build 96
+
+- Update in place, then confirm existing chats open and remain available after
+  a cold restart. Do not uninstall or reset storage to test an upgrade.
+- Ask for a bulleted list and confirm that it fits the bubble.
+- Change the theme and language, and confirm that sheets show the current choice.
+- Confirm that the chat list shows the last activity and does not jump on load.
+- Confirm that changing a setting adds no query to Logs.
+- Confirm About reports 5.0.0 (96).
+
+### Historical testing scope for 4.4.9 build 94
 
 - Update in place, then confirm existing chats open and remain available after
   a cold restart. Do not uninstall or reset storage to test an upgrade.
@@ -376,4 +389,4 @@ If you encounter issues during the upload process:
 
 ---
 
-_Source target: 5.0.0 build 96. Latest validated internal TestFlight beta: 4.4.9 build 94. Production remains 4.0.23._
+_Source target and latest validated internal TestFlight beta: 5.0.0 build 96. Production remains 4.0.23._

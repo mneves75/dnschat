@@ -75,6 +75,9 @@ the installed dependency controls; the audit reports zero advisories. The
 signed iOS Release build also passes. Runtime and distribution proof remain
 separate requirements; dependency checks do not establish hardware behavior.
 
+Internal TestFlight 5.0.0 (96) is processed VALID with zero strict-validation
+errors/warnings, no source maps and no ATS local-network exception.
+
 Internal TestFlight 4.4.9 (94) is processed VALID with zero strict-validation
 errors/warnings and bilingual testing notes. Its final archive/IPA has no
 development-only ATS local-network exception, with the packaged plist declared

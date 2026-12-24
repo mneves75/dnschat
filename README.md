@@ -213,6 +213,14 @@ Release:
 
 ## Current verification baseline
 
+The 5.0.0 (96) beta passes 748 application and 68 native tests, all six TLA+
+models, Expo Doctor 19/19, the dependency audit and the secret scan. CI builds the
+iOS and Android release apps and opens the Android one on an emulator. The final
+iOS build ran on an iOS 27.3 simulator: it kept its encrypted history across the
+update and got a real DNS reply. TestFlight reports `VALID` and `IN_BETA_TESTING`,
+with zero strict-validation errors or warnings. Production prerequisites remain
+unresolved.
+
 The 4.4.9 beta preserves ciphertext when its device-only key is missing,
 rejects ambiguous DNS wire names, and removes Android's unowned legacy lookup.
 The harness uses the app's response validation. Unsaved sends retain their
@@ -223,7 +231,7 @@ the frozen installation and full gate pass: 755 application and 68 native tests.
 The signed iOS Release build passes. A prior candidate installed in place;
 final SDK hardware verification needs exclusive device access. TestFlight reports
 `VALID` and `IN_BETA_TESTING`, with strict validation at zero errors/warnings and
-bilingual test notes. Production prerequisites remain unresolved.
+bilingual test notes.
 
 The 4.4.8 gate (`pnpm run verify:all`, Node 24) passed 707 root tests and 67
 native tests, with react-doctor at 92, Expo Doctor 20/20, a clean dependency

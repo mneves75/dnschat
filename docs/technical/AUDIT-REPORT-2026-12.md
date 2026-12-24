@@ -121,4 +121,7 @@ The following documented risks remain unresolved and **block App Store productio
   service with random timing, failures and kills, and `everystate conform` accepts
   every recorded trace. The other `src/machines/` transitions remain models that
   mirror the code; only their helpers run in production.
+- **Final delta** (`f906f62..fc958bd`): the DNS log load filter, reply styles, the
+  chat-list preview and the Android smoke script. Reviewed again in a fresh context
+  by `claude-fable-5-2`; no P0 to P2 finding.
 - **Unchanged:** the production blockers in section 8.
