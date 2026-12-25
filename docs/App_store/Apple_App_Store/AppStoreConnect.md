@@ -2,16 +2,21 @@
 
 ## Release state
 
-- **Repository target:** `4.4.3` build `88`; signed archive and IPA uploaded.
-- **Latest validated TestFlight artifact:** `4.4.3` build `88`, tagged
-  `v4.4.3-beta1` and processed `VALID` on `2026-09-05`, with bilingual test
-  notes and strict validation at `0` errors and `0` warnings.
-- **Latest production App Store release:** `4.0.23`, observed as
-  `READY_FOR_SALE` on `2026-09-05`. The existing draft is now `4.4.3`, attached
-  to build `88`, with updated bilingual metadata. Its missing social-media
-  capability fields are set to false: DNSChat has no social feed or user-to-user
-  communication. Strict API readiness passes, but App Privacy publication and
-  the provider privacy/content declarations still need verification.
+- **Repository target and latest TestFlight artifact:** `5.0.0` build `96`, tagged
+  `v5.0.0-beta1`. See [TESTFLIGHT.md](TESTFLIGHT.md).
+- **Latest production App Store release:** `4.0.23`, still `READY_FOR_SALE` on
+  `2026-12-25`.
+- **Draft, not submitted:** `5.0.0` with build `96` and release notes in both
+  locales. It replaces the `4.4.3` draft, whose build `88` had expired.
+- **Strict validation of the draft (`2026-12-25`):** 2 errors and 4 warnings. The
+  errors are two new age rating questions without an answer, "Dating and
+  relationships" and "Shared location"; see [Content Rating](#content-rating). The
+  warnings are keywords that repeat words of the app name or subtitle.
+- **Before submission:** answer the age rating, publish App Privacy in an
+  authenticated web session, and take the provider-policy and
+  unauthenticated-DNS decisions in `SECURITY.md`.
+- With more than one app in the account, pass `--app` to every `asc` command: the
+  configured default app can be another one.
 
 ## App Store Listing Information
 
@@ -278,11 +283,11 @@ No user account is required. The app does not require app-owned backend infrastr
 ### App Store Connect Configuration
 
 - [x] Historical IPA upload evidence exists for `4.0.13` build `43`
-- [x] Latest validated TestFlight artifact uploaded (`4.4.3` build `88`)
+- [x] Latest validated TestFlight artifact uploaded (`5.0.0` build `96`)
 - [x] Local ASC health checked with `asc doctor` (`2026-08-31`)
 - [x] Apply App Store Connect metadata for `en-US` and `pt-BR`
 - [x] Renew iPhone and iPad screenshot sets for `en-US` and `pt-BR`
-- [x] Update the App Store version to `4.4.3` and attach validated build `88`
+- [x] Update the App Store draft to `5.0.0` and attach validated build `96`
 - [ ] Configure pricing (Free)
 - [ ] Set availability (Worldwide)
 - [ ] Age rating questionnaire

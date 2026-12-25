@@ -6,6 +6,10 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Added
+
+- The public site is published at https://mneves75.github.io/dnschat/.
+
 ### Security
 
 - Record `GHSA-8474-xrp6-wh69` in CocoaPods' `activesupport`: build-time only, no
