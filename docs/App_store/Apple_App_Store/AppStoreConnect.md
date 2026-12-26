@@ -157,7 +157,7 @@ Validated screenshot sets currently available in App Store Connect:
 - **Bundle ID**: `<BUNDLE_ID>`
 - **Repository target**: `4.4.3` build `88` (from `package.json` via `sync-versions`)
 - **Latest validated TestFlight artifact**: `4.4.3` build `88`
-- **Latest production App Store release**: `4.0.23` (verified `2026-09-05`)
+- **Latest production App Store release**: `5.0.0` (verified `2026-12-26`)
 - **App Store Connect internal IDs**: intentionally omitted from public docs; keep exact IDs in private release notes.
 - **Minimum iOS Version**: 16.4
 - **Device Support**: iPhone, iPad
@@ -165,7 +165,7 @@ Validated screenshot sets currently available in App Store Connect:
 
 ### App Store Connect Settings
 
-- **Age Rating**: pending provider-safeguard and representative adversarial evidence
+- **Age Rating**: 4+ today; needs a review, see [Content Rating](#content-rating)
 - **Uses IDFA**: No
 - **Contains Ads**: No
 - **In-App Purchases**: No
@@ -298,9 +298,9 @@ No user account is required. The app does not require app-owned backend infrastr
 - [x] Apply App Store Connect metadata for `en-US` and `pt-BR`
 - [x] Renew iPhone and iPad screenshot sets for `en-US` and `pt-BR`
 - [x] Release `5.0.0` build `96`
-- [ ] Configure pricing (Free)
-- [ ] Set availability (Worldwide)
-- [ ] Age rating questionnaire
+- [x] Configure pricing (Free)
+- [ ] Correct the age rating answers
+- [ ] Correct the App Privacy answers
 - [x] Export compliance (`ITSAppUsesNonExemptEncryption=false`; no non-exempt encryption)
 - [x] Content rights declaration (`DOES_NOT_USE_THIRD_PARTY_CONTENT`)
 
@@ -326,4 +326,4 @@ No user account is required. The app does not require app-owned backend infrastr
 
 ---
 
-_Source target and validated TestFlight beta: 4.4.3 build 88; production remains 4.0.23._
+_The current target and production versions are under "Release state" at the top._

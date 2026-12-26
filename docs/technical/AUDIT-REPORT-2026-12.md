@@ -83,6 +83,9 @@ No Critical or High vulnerabilities were found. All five confirmed defects (`F1`
 
 ## 8. Standing Production Blockers and Release Recommendation
 
+> Written for 4.5.0. On 2026-12-26 the owner accepted risks 1 and 2, and 5.0.0 is in
+> production. See `SECURITY.md` for the condition on the store privacy answers.
+
 The following documented risks remain unresolved and **block App Store production submission**:
 
 1. **Unknown upstream provider policy:** Data retention, logging, and privacy guarantees of the default DNS resolver (`llm.pieter.com`) are undocumented.

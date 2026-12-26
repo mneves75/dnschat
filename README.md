@@ -243,10 +243,10 @@ Earlier releases hold the fuller end-to-end record; see the
 Release builds use `xcodebuild archive`, `-exportArchive`, and
 `asc publish testflight`. The [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md)
 records the latest uploaded binary separately from source and simulator proof.
-The App Store production version observed on `2026-09-05` is `4.0.23`;
-the existing submission draft has an expired build and incomplete age-rating
-fields. Provider privacy declarations and unsigned-response risk acceptance
-remain production prerequisites. No hardware performance improvement is claimed.
+The App Store production version is `5.0.0`, observed on `2026-12-26`. Its App
+Privacy and age rating answers need a correction, described in the
+[App Store notes](docs/App_store/Apple_App_Store/AppStoreConnect.md). No hardware
+performance improvement is claimed.
 
 The paragraphs below are release history.
 

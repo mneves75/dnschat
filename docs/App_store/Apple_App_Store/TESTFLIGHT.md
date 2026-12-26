@@ -28,8 +28,8 @@ To upload your DNSChat iOS app to TestFlight, you'll need to follow these steps:
   contains no source maps, and its Info.plist has no App Transport Security
   local-networking exception. It replaces `4.4.7` build `92`. Build `90`
   (`4.4.5`) was never uploaded.
-- **Latest production App Store release:** `4.0.23`, observed as
-  `READY_FOR_SALE` on `2026-09-05`. TestFlight validation does not prove
+- **Latest production App Store release:** `5.0.0` build `96`, observed as
+  `READY_FOR_SALE` on `2026-12-26`. TestFlight validation does not prove
   production publication.
 
 ## TestFlight upload process
@@ -260,7 +260,7 @@ pnpm run ios --verbose
 - **App Store Connect** app record created
 - **Code signing** configured correctly
 - **Bundle ID** matches (`<BUNDLE_ID>`)
-- **Version numbers** consistent with the repository target (`5.0.0` build `96`)
+- **Version numbers** consistent with the repository target (`package.json`)
 - **Native DNS module** compiles successfully
 - **Xcode CLI smoke** passed:
   - Debug simulator build
@@ -389,4 +389,4 @@ If you encounter issues during the upload process:
 
 ---
 
-_Source target and latest validated internal TestFlight beta: 5.0.0 build 96. Production remains 4.0.23._
+_The current target, beta and production versions are under "Release state" at the top._
