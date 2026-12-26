@@ -213,7 +213,7 @@ Release:
 
 ## Current verification baseline
 
-5.0.1 (97) passes 754 application and 68 native tests, all six TLA+ models, Expo
+5.0.1 (97) passes 757 application and 68 native tests, all six TLA+ models, Expo
 Doctor 19/19, the dependency audit and the secret scan. CI builds the iOS and Android
 release apps and opens the Android one on an emulator. Version 5.0.0 (96) is on the
 App Store; 5.0.1 is a TestFlight beta.
