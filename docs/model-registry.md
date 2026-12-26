@@ -10,9 +10,8 @@ This repository does not ship or train machine learning models.
 - The default service's public page documents the DNS interface, but no public
   policy covering retention, secondary use, deletion, or service-provider
   status was located on that page or through web search as of `2026-08-31`.
-  App Store and Play production submission remains blocked on
-  provider evidence or an explicitly conservative disclosure approved by the
-  publisher.
+  On `2026-12-26` the publisher accepted this with a conservative disclosure:
+  the store answers must say that messages go to a third party.
 
 ## Required Review Notes
 

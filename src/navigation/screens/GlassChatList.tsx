@@ -99,7 +99,9 @@ const GlassChatItem: React.FC<ChatItemProps> = ({
     lastMessage?.status === "error"
       ? t("screen.chat.errorMessage")
       : lastMessage?.role === "assistant"
-        ? stripMarkdownMarks(lastMessage.content)
+        ? stripMarkdownMarks(
+            lastMessage.content.slice(0, 2 * MAX_PREVIEW_CHARS),
+          )
         : (lastMessage?.content ?? t("screen.glassChatList.noMessages"));
   const messageCount = chat.messages.length;
   const displayTitle = displayChatTitle(chat.title, t);

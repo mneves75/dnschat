@@ -367,11 +367,9 @@ export class DNSLogService {
         "Persisted DNS logs are not an array",
       );
     }
-    // Versions before 5.0.0 stored each settings change as a fake native query.
-    // Only the id tells them apart: an older migration redacted their text.
-    return parsed
-      .map((candidate, index) => this.parseStoredLog(candidate, index))
-      .filter((log) => !log.id.startsWith("settings-"));
+    return parsed.map((candidate, index) =>
+      this.parseStoredLog(candidate, index),
+    );
   }
 
   private static redactLegacyText(value: string): string {
@@ -525,10 +523,18 @@ export class DNSLogService {
 
       const wasEncrypted = isEncryptedPayload(stored);
       const decrypted = await decryptIfEncrypted(stored);
-      const parsed = this.parseStoredLogs(JSON.parse(decrypted) as unknown);
+      const storedLogs = this.parseStoredLogs(JSON.parse(decrypted) as unknown);
+      // Versions before 5.0.0 stored each settings change as a fake native query.
+      // Only the id tells them apart: an older migration redacted their text.
+      const parsed = storedLogs.filter(
+        (log) => !log.id.startsWith("settings-"),
+      );
       // Plaintext logs are redacted wholesale; encrypted logs from before 4.4.5
       // only need their digests stripped. Either way the store is rewritten.
-      const needsRewrite = !wasEncrypted || HAS_LEGACY_DIGEST.test(decrypted);
+      const needsRewrite =
+        !wasEncrypted ||
+        HAS_LEGACY_DIGEST.test(decrypted) ||
+        parsed.length < storedLogs.length;
       const migrate = wasEncrypted
         ? (log: DNSQueryLog) => this.stripLegacyDigestsFromLog(log)
         : (log: DNSQueryLog) => this.migrateLegacyLog(log);

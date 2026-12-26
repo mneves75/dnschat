@@ -43,7 +43,7 @@ DNSChat sends short prompts as DNS TXT queries. No accounts, API keys or trackin
 - A missing key must preserve existing ciphertext and backups. Decryption never generates a replacement key; new-key creation first checks every encrypted history store.
 - No credentials, signing assets, `.env*` secrets, Firebase configs, device IDs, local paths or internal App Store identifiers in tracked files. Follow `docs/public-release-redaction.md`.
 - `DEVELOPMENT_TEAM` stays empty in the public Xcode project. Supply signing configuration locally at build time.
-- Dependency suppressions require an actual fix blocker, reachability argument and recheck date. Remove them when a compatible fix exists; preserve the consumer major in version floors. `pnpm audit` skips `ios/Gemfile.lock`: before calling dependencies clean, also list open Dependabot alerts with `gh api 'repos/{owner}/{repo}/dependabot/alerts?state=open'`.
+- Dependency suppressions require an actual fix blocker, reachability argument and recheck date. Remove them when a compatible fix exists; preserve the consumer major in version floors. `pnpm audit` reads only the pnpm lockfile: before calling dependencies clean, also list open Dependabot alerts with `gh api 'repos/{owner}/{repo}/dependabot/alerts?state=open'`.
 
 ## Implementation conventions
 
@@ -78,4 +78,4 @@ A push is not an App Store release. TestFlight requires separate authorization a
 
 iOS scenes belong to Expo: `SceneDelegate` subclasses `ExpoAppSceneDelegate` and `AppDelegate` provides the React Native factory. iOS 27 aborts at launch without this or `UIApplicationSceneManifest`; after any prebuild, pass `__tests__/iosSceneLifecycle.spec.ts`.
 
-Keep current release state and unresolved provider-policy/authentication decisions in `MEMORY.md` and `SECURITY.md`. Never claim production readiness from a green gate while those decisions remain unresolved.
+Keep current release state and unresolved provider-policy/authentication decisions in `MEMORY.md` and `SECURITY.md`. A green gate does not settle them: check the App Privacy and age rating answers in `docs/App_store/Apple_App_Store/AppStoreConnect.md` before a submission.

@@ -6,14 +6,35 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+## [5.0.1] - 2026-12-26
+
+Build `96` -> `97`. Small fixes after 5.0.0, which reached the App Store on
+2026-12-26.
+
 ### Added
 
 - The public site is published at https://mneves75.github.io/dnschat/.
 
-### Security
+### Changed
 
-- Record `GHSA-8474-xrp6-wh69` in CocoaPods' `activesupport`: build-time only, no
-  compatible fix yet. The 5.0.0 dependency check had read only the pnpm lockfile.
+- The iOS privacy manifest declares chat messages as user content used for app
+  functionality, not linked to identity and not used for tracking. The DNS service
+  that receives them publishes no retention policy, so the app no longer declares
+  that nothing is collected.
+
+### Fixed
+
+- A reply with a table ran out of its bubble on 320-point screens.
+- The chat list preview removed `**`, `__` and backticks that were not Markdown, so
+  "2 ** 3" lost its operator. Only paired marks go now.
+- False "DNS query" entries from versions before 5.0.0 stayed in the encrypted log
+  store until the next query. They now leave it when the logs load.
+
+### Removed
+
+- `ios/Gemfile` and `ios/Gemfile.lock`. No build used them: CI and `Podfile.lock` are
+  on CocoaPods 1.17.0 and the lockfile held 1.16.2. This closes
+  `GHSA-8474-xrp6-wh69` (`activesupport`), which had no compatible fix.
 
 ## [5.0.0] - 2026-12-24
 

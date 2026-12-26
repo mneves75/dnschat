@@ -4,14 +4,19 @@ To upload your DNSChat iOS app to TestFlight, you'll need to follow these steps:
 
 ## Release state
 
-- **Latest validated TestFlight artifact:** `5.0.0` build `96`, tagged
+- **Latest validated TestFlight artifact:** `5.0.1` build `97`, tagged
+  `v5.0.1-beta1` from `4b66433`, processed `VALID` on `2026-12-26`. Archived by the
+  `ios` workflow and signed locally, like `5.0.0`. No source maps, no ATS
+  local-networking exception. Strict validation reports `0` errors and `0` warnings,
+  and both test notes are saved.
+- **Previous validated TestFlight artifact, now in production:** `5.0.0` build `96`, tagged
   `v5.0.0-beta1` from `fc958bd`, processed `VALID` on `2026-12-24`. The `ios`
   workflow archived it unsigned with Xcode `27.3` (`27C47`); it was signed locally
   with the existing store profile. No source maps, no ATS local-networking
   exception. Strict validation reports `0` errors and `0` warnings, both test
   notes are saved, and Apple reports `IN_BETA_TESTING`. Internal testers only.
   `4.5.0` build `95` was never uploaded.
-- **Previous validated TestFlight artifact:** `4.4.9` build `94`, tagged
+- **Earlier validated TestFlight artifact:** `4.4.9` build `94`, tagged
   `v4.4.9-beta1` from `1ddfe09`, processed `VALID` on `2026-09-30`.
   Stable Xcode `27.0` (`27A266a`), strict signing verification, no source maps,
   no ATS local-networking exception, and preserved historical signing/keychain
@@ -28,8 +33,8 @@ To upload your DNSChat iOS app to TestFlight, you'll need to follow these steps:
   contains no source maps, and its Info.plist has no App Transport Security
   local-networking exception. It replaces `4.4.7` build `92`. Build `90`
   (`4.4.5`) was never uploaded.
-- **Latest production App Store release:** `4.0.23`, observed as
-  `READY_FOR_SALE` on `2026-09-05`. TestFlight validation does not prove
+- **Latest production App Store release:** `5.0.0` build `96`, observed as
+  `READY_FOR_SALE` on `2026-12-26`. TestFlight validation does not prove
   production publication.
 
 ## TestFlight upload process
@@ -260,7 +265,7 @@ pnpm run ios --verbose
 - **App Store Connect** app record created
 - **Code signing** configured correctly
 - **Bundle ID** matches (`<BUNDLE_ID>`)
-- **Version numbers** consistent with the repository target (`5.0.0` build `96`)
+- **Version numbers** consistent with the repository target (`package.json`)
 - **Native DNS module** compiles successfully
 - **Xcode CLI smoke** passed:
   - Debug simulator build
@@ -313,7 +318,15 @@ After upload:
 3. **Feedback**: Collect user feedback through TestFlight
 4. **Iterate**: Upload new builds for continuous testing
 
-### What to test for 5.0.0 build 96
+### What to test for 5.0.1 build 97
+
+- Update in place, then confirm existing chats open after a cold restart.
+- Ask for a table and confirm that it fits the bubble, also with Display Zoom on.
+- Ask for a reply with `2 ** 3` and confirm that the chat list shows the operator.
+- Confirm that Logs shows no query of 0 ms from an old settings change.
+- Confirm About reports 5.0.1 (97).
+
+### Historical testing scope for 5.0.0 build 96
 
 - Update in place, then confirm existing chats open and remain available after
   a cold restart. Do not uninstall or reset storage to test an upgrade.
@@ -389,4 +402,4 @@ If you encounter issues during the upload process:
 
 ---
 
-_Source target and latest validated internal TestFlight beta: 5.0.0 build 96. Production remains 4.0.23._
+_The current target, beta and production versions are under "Release state" at the top._

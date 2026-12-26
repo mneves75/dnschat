@@ -48,11 +48,15 @@ function getMarkdownStyles(
   textColor: string,
   palette: IMessagePalette,
   typography: TypographyScale,
+  bubbleMaxWidth: number,
 ): SafeMarkdownStyle {
   const { body, footnote, headline, title2, title3 } = typography;
   const codeBg = palette.isDark ? palette.solid : palette.surface;
   const lineColor = palette.textSecondary;
-  const key = `${textColor}:${palette.warning}:${codeBg}:${lineColor}:${body.fontSize}`;
+  // Equal columns have no width of their own, so a table needs one, but never
+  // more than a narrow bubble has inside its padding.
+  const tableWidth = Math.min(220, bubbleMaxWidth - 2 * LiquidGlassSpacing.md);
+  const key = `${textColor}:${palette.warning}:${codeBg}:${lineColor}:${body.fontSize}:${tableWidth}`;
   const cached = markdownStylesCache.get(key);
   if (cached) {
     return cached;
@@ -96,8 +100,7 @@ function getMarkdownStyles(
       paddingHorizontal: 10,
     },
     hr: { backgroundColor: lineColor },
-    // Equal columns have no width of their own, so the table needs one.
-    table: { borderColor: lineColor, minWidth: 220 },
+    table: { borderColor: lineColor, minWidth: tableWidth },
     tr: { borderColor: lineColor },
     code_inline: {
       backgroundColor: codeBg,
@@ -223,7 +226,12 @@ function MessageBubbleComponent({
   const actions = useMessageActions(message, visibleText);
   const colors = getBubbleColors(palette, message);
 
-  const markdownStyles = getMarkdownStyles(colors.text, palette, typography);
+  const markdownStyles = getMarkdownStyles(
+    colors.text,
+    palette,
+    typography,
+    bubbleMaxWidth,
+  );
 
   // Links inside the reply must stay reachable one by one, so such a bubble is
   // not collapsed into a single accessibility element.

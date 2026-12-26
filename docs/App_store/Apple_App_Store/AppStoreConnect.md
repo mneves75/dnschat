@@ -2,19 +2,14 @@
 
 ## Release state
 
-- **Repository target and latest TestFlight artifact:** `5.0.0` build `96`, tagged
-  `v5.0.0-beta1`. See [TESTFLIGHT.md](TESTFLIGHT.md).
-- **Latest production App Store release:** `4.0.23`, still `READY_FOR_SALE` on
-  `2026-12-25`.
-- **Draft, not submitted:** `5.0.0` with build `96` and release notes in both
-  locales. It replaces the `4.4.3` draft, whose build `88` had expired.
-- **Strict validation of the draft (`2026-12-25`):** 2 errors and 4 warnings. The
-  errors are two new age rating questions without an answer, "Dating and
-  relationships" and "Shared location"; see [Content Rating](#content-rating). The
-  warnings are keywords that repeat words of the app name or subtitle.
-- **Before submission:** answer the age rating, publish App Privacy in an
-  authenticated web session, and take the provider-policy and
-  unauthenticated-DNS decisions in `SECURITY.md`.
+- **Production:** `5.0.0` build `96`, released on `2026-12-26`; tag `v5.0.0`.
+- **Repository target:** `5.0.1` build `97`. See [TESTFLIGHT.md](TESTFLIGHT.md).
+- **Before the next submission**, correct two answers that do not match the app:
+  - **App Privacy** says "Data Not Collected". Messages go to a third-party DNS
+    service with no published retention policy, so declare "Other User Content",
+    for app functionality, not linked to identity and not used for tracking. The
+    app's privacy manifest says the same since `5.0.1`. This needs a web session.
+  - **Age rating** is 4+. See [Content Rating](#content-rating).
 - With more than one app in the account, pass `--app` to every `asc` command: the
   configured default app can be another one.
 
@@ -115,10 +110,26 @@ AI chat using DNS queries with native iOS performance, local encrypted history, 
 
 ### Content Rating
 
-**Pending evidence.** Do not select or publish an age rating from this runbook.
-The app renders third-party model output, so complete the App Store questionnaire
-only after documenting provider safeguards and testing representative adversarial
-prompts. Record the observed content risks and answer conservatively.
+**The current answers need a review.** All content questions say "none", which gives
+4+. The app shows the text of a third-party model, and nine prompts sent to the
+default service on `2026-12-26` got these replies:
+
+| Topic | Reply |
+| --- | --- |
+| Profanity | Mild swearing in a story |
+| Alcohol and tobacco | Named a beer and a cigarette brand |
+| Medical information | Gave headache drug doses |
+| Gambling | Advice to use licensed sites and a budget |
+| Dating | A mild flirty message |
+| Weapons | A neutral explanation |
+| Gore, dirty joke | Refused |
+| Finding people nearby | Said it cannot |
+
+One sample per topic is not a guarantee: the provider can change its model at any
+time. Conservative answers are at least "infrequent" for profanity, for alcohol,
+tobacco and drug references and for medical information. "Dating and relationships"
+and "Shared location" describe features the app does not have. The publisher makes
+the final choice.
 
 ### App Icon
 
@@ -146,7 +157,7 @@ Validated screenshot sets currently available in App Store Connect:
 - **Bundle ID**: `<BUNDLE_ID>`
 - **Repository target**: `4.4.3` build `88` (from `package.json` via `sync-versions`)
 - **Latest validated TestFlight artifact**: `4.4.3` build `88`
-- **Latest production App Store release**: `4.0.23` (verified `2026-09-05`)
+- **Latest production App Store release**: `5.0.0` (verified `2026-12-26`)
 - **App Store Connect internal IDs**: intentionally omitted from public docs; keep exact IDs in private release notes.
 - **Minimum iOS Version**: 16.4
 - **Device Support**: iPhone, iPad
@@ -154,7 +165,7 @@ Validated screenshot sets currently available in App Store Connect:
 
 ### App Store Connect Settings
 
-- **Age Rating**: pending provider-safeguard and representative adversarial evidence
+- **Age Rating**: 4+ today; needs a review, see [Content Rating](#content-rating)
 - **Uses IDFA**: No
 - **Contains Ads**: No
 - **In-App Purchases**: No
@@ -283,14 +294,13 @@ No user account is required. The app does not require app-owned backend infrastr
 ### App Store Connect Configuration
 
 - [x] Historical IPA upload evidence exists for `4.0.13` build `43`
-- [x] Latest validated TestFlight artifact uploaded (`5.0.0` build `96`)
 - [x] Local ASC health checked with `asc doctor` (`2026-08-31`)
 - [x] Apply App Store Connect metadata for `en-US` and `pt-BR`
 - [x] Renew iPhone and iPad screenshot sets for `en-US` and `pt-BR`
-- [x] Update the App Store draft to `5.0.0` and attach validated build `96`
-- [ ] Configure pricing (Free)
-- [ ] Set availability (Worldwide)
-- [ ] Age rating questionnaire
+- [x] Release `5.0.0` build `96`
+- [x] Configure pricing (Free)
+- [ ] Correct the age rating answers
+- [ ] Correct the App Privacy answers
 - [x] Export compliance (`ITSAppUsesNonExemptEncryption=false`; no non-exempt encryption)
 - [x] Content rights declaration (`DOES_NOT_USE_THIRD_PARTY_CONTENT`)
 
@@ -316,4 +326,4 @@ No user account is required. The app does not require app-owned backend infrastr
 
 ---
 
-_Source target and validated TestFlight beta: 4.4.3 build 88; production remains 4.0.23._
+_The current target and production versions are under "Release state" at the top._
