@@ -511,6 +511,9 @@ describe("DNSLogService recovery", () => {
       mockAsyncStorage.getItem.mockResolvedValue("enc:v1:history");
       decryptIfEncrypted.mockResolvedValue(history);
       await DNSLogService.initialize();
+      // The false entry leaves storage on load, without waiting for a new query.
+      expect(lastPrimaryWrite()).toContain("deleted-chat-log");
+      expect(lastPrimaryWrite()).not.toContain("settings-1789041600000");
 
       await DNSLogService.retainChats(new Set(["chat-kept"]));
 

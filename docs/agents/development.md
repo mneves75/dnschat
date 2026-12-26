@@ -124,9 +124,8 @@ keep teardown scoped to the selected device.
 
 ## Native build proof
 
-The Ruby Gemfile locks CocoaPods. The unused Fastlane dependency was removed
-to eliminate vulnerable rubyzip; screenshot assets under `ios/fastlane/` are
-retained metadata. Use Xcode and `asc` for the documented release process.
+Install CocoaPods at the version in the last line of `ios/Podfile.lock`; there is no
+Gemfile. Screenshot assets under `ios/fastlane/` are retained metadata. Use Xcode and `asc` for the documented release process.
 
 Confirm the selected toolchain with `xcode-select -p` and `xcodebuild -version`
 before a native build; CI uses Xcode 27.3. Release

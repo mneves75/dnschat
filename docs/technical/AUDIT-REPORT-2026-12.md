@@ -54,7 +54,7 @@ No Critical or High vulnerabilities were found. All five confirmed defects (`F1`
 | `H9` | Info | `.github/workflows/codeql.yml` | Expand CodeQL scanning to cover Swift and Java native packet parsers. |
 | `H10` | Info | `scripts/check-public-redaction.js` | Extend public redaction scanning to native sources, scripts, and tests. |
 | `H11` | Info | Native app config | Consider an app-switcher privacy overlay and stripping Expo dev URL schemes from release builds. |
-| `H12` | Info | `ios/DNSChat/PrivacyInfo.xcprivacy` | Reconcile declared collected data types with third-party DNS prompt forwarding when provider policy is resolved. |
+| `H12` | Info | `ios/DNSChat/PrivacyInfo.xcprivacy` | Fixed in 5.0.1: the manifest declares messages as user content, not linked and not used for tracking. |
 | `H13` | Info | `pnpm-workspace.yaml` | Tighten `>=` override bounds against unintended major jumps. (The unused `uuid` override is gone in 5.0.0.) |
 
 ## 5. Verified Controls and False Positives
@@ -108,7 +108,7 @@ The following documented risks remain unresolved and **block App Store productio
   until `2027-02-01`: `GHSA-rwwr-mcmf-whxp` in `plist`, which only parses this
   repository's own Xcode files at build time. `pnpm audit` skips the Ruby lockfile,
   where Dependabot reports `GHSA-8474-xrp6-wh69` (High, `activesupport`): also
-  build-time only, with no compatible fix. See `SECURITY.md`.
+  build-time only, with no compatible fix. 5.0.1 removes that unused lockfile.
 - **`F6` (Low, `STORAGE`), fixed:** a downgrade during an unfinished key move leaves
   two different keys. The service read with the main one only, so history written
   with the other failed authentication and was quarantined as corrupt: the chats

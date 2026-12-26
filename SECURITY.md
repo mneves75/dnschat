@@ -75,8 +75,8 @@ the installed dependency controls; the audit reports zero advisories. The
 signed iOS Release build also passes. Runtime and distribution proof remain
 separate requirements; dependency checks do not establish hardware behavior.
 
-Internal TestFlight 5.0.0 (96) is processed VALID with zero strict-validation
-errors/warnings, no source maps and no ATS local-network exception.
+Version 5.0.0 (96) is in production on the App Store since 2026-12-26. Its archive
+has no source maps and no ATS local-network exception.
 
 Internal TestFlight 4.4.9 (94) is processed VALID with zero strict-validation
 errors/warnings and bilingual testing notes. Its final archive/IPA has no
@@ -85,12 +85,8 @@ as an input to the stripping phase. Final hardware QA and dedicated contained
 adversarial execution remain unverified; the production decisions below remain
 binding. TestFlight availability does not establish production readiness.
 
-The Ruby lockfile no longer includes the unused Fastlane dependency or
-rubyzip 2.4.1, affected by
-[GHSA-47m2-wp7j-p9vc](https://github.com/advisories/GHSA-47m2-wp7j-p9vc).
 There are no configured Fastlane lanes; retained screenshot metadata does not
-require it. CocoaPods remains locked. A Bundler lockfile control failed on
-the affected version and passes after removal; no advisory is suppressed.
+require it. The Ruby lockfile was removed in 5.0.1, because no build used it.
 
 Corruption-backup diagnostics keep only the error length: schema errors can
 contain decrypted field values even when JSON parsing succeeds.
@@ -119,7 +115,7 @@ The 2026-09-15 pre-production review (4.4.5) closed these gaps:
 - The Android legacy dnsjava rung no longer shares dnsjava's process cache, so
   an earlier answer cannot be replayed for an identical prompt.
 
-- **Production privacy blocker:** no public provider policy covering retention,
+- **Provider policy (accepted risk):** no public provider policy covering retention,
   secondary use, deletion, or service-provider status was located after
   reviewing the default third-party DNS service's public page and web search on
   2026-08-31. Rechecking its public page on 2026-09-29 still found only the
@@ -128,6 +124,10 @@ The 2026-09-15 pre-production review (4.4.5) closed these gaps:
   do not submit store privacy declarations that claim prompts remain local,
   are not shared, or are immediately discarded. The app now discloses this
   uncertainty in both locales; release runbooks use conservative draft answers.
+  On 2026-12-26 the owner accepted releasing without that policy, on the condition
+  of declaring that messages go to a third party, and accepted cleartext DNS with
+  the warning the app shows. The privacy manifest follows this since 5.0.1; the App
+  Privacy answers in App Store Connect still have to.
 
 - One dependency advisory is accepted: `GHSA-rwwr-mcmf-whxp` (High, `plist@3`).
   It is reached only through Expo's config plugins at build time, where it
@@ -137,13 +137,8 @@ The 2026-09-15 pre-production review (4.4.5) closed these gaps:
   `2027-02-01`; `pnpm audit` reports nothing else.
   Any suppression needs a blocker, reachability argument and recheck date in
   `pnpm-workspace.yaml`.
-- One Ruby advisory stays open: `GHSA-8474-xrp6-wh69` (High, `activesupport`
-  7.2.3.1 in `ios/Gemfile.lock`, a file `pnpm audit` does not read). No compatible
-  fix exists: it starts at 8.0.5.2, and `cocoapods-core` 1.17.0, the newest
-  release, requires `activesupport < 8`. The flaw needs untrusted text to reach
-  `safe_constantize`. Here the gem serves only CocoaPods on a build machine, over
-  this repository's own files, and it is not in the app bundle. The Dependabot
-  alert is not dismissed. Recheck `2027-02-01`.
+- The Ruby lockfile and its open `activesupport` advisory (`GHSA-8474-xrp6-wh69`) are
+  gone since 5.0.1: no build used `ios/Gemfile`.
 - Secret scanning passes with `gitleaks detect --source . --redact --no-banner --config .gitleaks.toml`.
 - Public-repo leak prevention uses defense in depth: local `gitleaks`,
   `pnpm run verify:public-redaction`, repo hygiene tests, GitHub secret scanning,

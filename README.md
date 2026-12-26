@@ -7,7 +7,7 @@ DNS TXT queries (default DNS server: `llm.pieter.com`). The app includes:
 - JavaScript fallback transports (UDP/TCP) for constrained networks
 - An in-app Logs screen to inspect attempts, failures, and fallbacks
 
-[![Version](https://img.shields.io/badge/version-5.0.0-blue.svg)](.)
+[![Version](https://img.shields.io/badge/version-5.0.1-blue.svg)](.)
 [![React Native](https://img.shields.io/badge/React%20Native-0.88.2-blue.svg)](https://reactnative.dev/)
 [![Expo](https://img.shields.io/badge/Expo-58.1.x-black.svg)](https://expo.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0.x-blue.svg)](https://www.typescriptlang.org/)
@@ -31,7 +31,7 @@ DNS TXT queries (default DNS server: `llm.pieter.com`). The app includes:
 
 ## Tech stack
 
-- App version: `5.0.0` (build `96`, internal staging tag `v5.0.0-beta1`); distribution status is recorded in the [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md) and December 2026 audit report in [AUDIT-REPORT-2026-12.md](docs/technical/AUDIT-REPORT-2026-12.md).
+- App version: `5.0.1` (build `97`); the App Store has `5.0.0`. Distribution status is in the [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md) and the December 2026 audit in [AUDIT-REPORT-2026-12.md](docs/technical/AUDIT-REPORT-2026-12.md).
 - Expo workflow: Expo Router + EAS-compatible native config
 - Expo SDK: `58.1.x`
 - React: `19.3.0`
@@ -213,13 +213,10 @@ Release:
 
 ## Current verification baseline
 
-The 5.0.0 (96) beta passes 748 application and 68 native tests, all six TLA+
-models, Expo Doctor 19/19, the dependency audit and the secret scan. CI builds the
-iOS and Android release apps and opens the Android one on an emulator. The final
-iOS build ran on an iOS 27.3 simulator: it kept its encrypted history across the
-update and got a real DNS reply. TestFlight reports `VALID` and `IN_BETA_TESTING`,
-with zero strict-validation errors or warnings. Production prerequisites remain
-unresolved.
+5.0.1 (97) passes 754 application and 68 native tests, all six TLA+ models, Expo
+Doctor 19/19, the dependency audit and the secret scan. CI builds the iOS and Android
+release apps and opens the Android one on an emulator. Version 5.0.0 (96) is on the
+App Store; 5.0.1 is a TestFlight beta.
 
 The 4.4.9 beta preserves ciphertext when its device-only key is missing,
 rejects ambiguous DNS wire names, and removes Android's unowned legacy lookup.
