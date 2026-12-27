@@ -88,7 +88,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
-    "react-native-keyboard-controller": "1.22.7",
+    "react-native-keyboard-controller": "1.25.1",
     "react-native-markdown-display": "^7.0.2",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
