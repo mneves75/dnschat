@@ -123,11 +123,13 @@ The 2026-09-15 pre-production review (4.4.5) closed these gaps:
   operator evidence is recorded,
   do not submit store privacy declarations that claim prompts remain local,
   are not shared, or are immediately discarded. The app now discloses this
-  uncertainty in both locales; release runbooks use conservative draft answers.
+  uncertainty in both locales.
   On 2026-12-26 the owner accepted releasing without that policy, on the condition
   of declaring that messages go to a third party, and accepted cleartext DNS with
-  the warning the app shows. The privacy manifest follows this since 5.0.1; the App
-  Privacy answers in App Store Connect still have to.
+  the warning the app shows. On 2026-12-28 an authenticated App Store Connect
+  session confirmed publication of the same disclosure as the 5.0.1 manifest:
+  Other User Content for App Functionality, unlinked and without tracking.
+  This does not establish a retention or deletion policy for the DNS service.
 
 - The 2026-12-28 lockfile update raises `node-forge` to 1.5.0 for the Expo CLI
   and its certificate helper. The update applies to future tool installations.

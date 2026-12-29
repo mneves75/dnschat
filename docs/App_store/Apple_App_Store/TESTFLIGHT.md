@@ -4,11 +4,16 @@ To upload your DNSChat iOS app to TestFlight, you'll need to follow these steps:
 
 ## Release state
 
-- **App Store draft, checked 2026-12-28:** `5.0.1` build `97` is in
-  `PREPARE_FOR_SUBMISSION`. The age answers and both locales were updated.
+- **App Store submission, 2026-12-28 (São Paulo time):** both the iOS version and
+  review submission reported `WAITING_FOR_REVIEW` for `5.0.1` build `97`.
+  Release mode is `AFTER_APPROVAL`. The age answers and both locales were updated.
   `asc validate --app "$APP_ID" --version 5.0.1 --platform IOS --strict --check-urls`
-  returned zero errors and warnings. App Privacy publication needs a separate
-  [web check](AppStoreConnect.md#release-state).
+  returned zero errors and warnings.
+- **App Privacy** needs a separate [web check](AppStoreConnect.md#release-state).
+  Run `asc web privacy pull --app "$APP_ID"` in an authenticated session. Compare
+  every usage to the signed manifest, require zero unrepresentable values and
+  check that both `publishedKnown` and `published` are true. A successful edit
+  alone cannot establish publication. Verify the public listing separately.
 - **When preparing a new draft**, read back the attached build and each
   locale's `whatsNew`. Apple can copy the previous version's notes even when
   the new build is correct. Check that the keywords avoid terms already in

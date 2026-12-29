@@ -3,14 +3,14 @@
 ## Release state
 
 - **Production:** `5.0.0` build `96`, released on `2026-12-26`; tag `v5.0.0`.
-- **App Store draft:** `5.0.1` build `97`, checked on `2026-12-28`. See [TESTFLIGHT.md](TESTFLIGHT.md).
-- **Before submission**, verify the published answers in App Store Connect.
-  - **App Privacy** says "Data Not Collected". Messages go to a third-party DNS
-    service with no published retention policy, so declare "Other User Content",
-    for app functionality, not linked to identity and not used for tracking. The
-    app's privacy manifest says the same since `5.0.1`. This needs a web session.
-  - **Age rating** is 4+ in production. The revised draft returned `TWELVE_PLUS`
-    in the API's `appStoreAgeRating` field. Ratings vary by region and OS version.
+- **Submitted:** `5.0.1` build `97` reached `WAITING_FOR_REVIEW` on
+  `2026-12-28` (São Paulo time). See [TESTFLIGHT.md](TESTFLIGHT.md).
+- **App Privacy:** App Store Connect confirmed publication of "Other User Content"
+  for app functionality, unlinked and without tracking. This replaces "Data Not
+  Collected" and matches the signed 5.0.1 manifest. The third-party DNS service
+  receives messages and has no known published retention policy.
+- **Age rating:** 5.0.0 showed 4+ at submission. The revised 5.0.1 declaration
+  returned `TWELVE_PLUS` in `appStoreAgeRating`. Ratings vary by region and OS.
 - With more than one app in the account, pass `--app` to every `asc` command: the
   configured default app can be another one.
 
@@ -306,7 +306,7 @@ No user account is required. The app does not require app-owned backend infrastr
 - [x] Release `5.0.0` build `96`
 - [x] Configure pricing (Free)
 - [x] Correct the age rating answers in the 5.0.1 draft
-- [ ] Correct the App Privacy answers
+- [x] Correct the App Privacy answers
 - [x] Export compliance (`ITSAppUsesNonExemptEncryption=false`; no non-exempt encryption)
 - [x] Content rights declaration (`DOES_NOT_USE_THIRD_PARTY_CONTENT`)
 
@@ -324,9 +324,9 @@ No user account is required. The app does not require app-owned backend infrastr
 - [x] Historical build `84` TestFlight validation (`0` errors, `0` warnings)
 - [x] Build `88` upload, matching version attachment and strict API pre-submit validation
 - [x] Attach build 97, replace inherited release notes in both locales and validate the 5.0.1 draft
-- [ ] Verify the published App Privacy declaration in an authenticated web session
+- [x] Verify the published App Privacy declaration in an authenticated web session
 - [ ] Build `88` physical-device runtime verification
-- [ ] Submit for App Store Review
+- [x] Submit 5.0.1 (97) for App Store Review
 - [ ] Final testing on TestFlight
 - [ ] Review guidelines compliance check
 - [ ] Monitor review status
