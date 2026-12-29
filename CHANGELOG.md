@@ -6,6 +6,11 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+### Security
+
+- Raised the `node-forge` floor to 1.5.0 for the Expo CLI and its certificate
+  utilities. This changes the development tools after build 97.
+
 ## [5.0.1] - 2026-12-26
 
 Build `96` -> `97`. Small fixes after 5.0.0, which reached the App Store on

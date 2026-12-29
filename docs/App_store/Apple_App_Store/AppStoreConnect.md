@@ -3,13 +3,14 @@
 ## Release state
 
 - **Production:** `5.0.0` build `96`, released on `2026-12-26`; tag `v5.0.0`.
-- **Repository target:** `5.0.1` build `97`. See [TESTFLIGHT.md](TESTFLIGHT.md).
-- **Before the next submission**, correct two answers that do not match the app:
+- **App Store draft:** `5.0.1` build `97`, checked on `2026-12-28`. See [TESTFLIGHT.md](TESTFLIGHT.md).
+- **Before submission**, verify the published answers in App Store Connect.
   - **App Privacy** says "Data Not Collected". Messages go to a third-party DNS
     service with no published retention policy, so declare "Other User Content",
     for app functionality, not linked to identity and not used for tracking. The
     app's privacy manifest says the same since `5.0.1`. This needs a web session.
-  - **Age rating** is 4+. See [Content Rating](#content-rating).
+  - **Age rating** is 4+ in production. The revised draft returned `TWELVE_PLUS`
+    in the API's `appStoreAgeRating` field. Ratings vary by region and OS version.
 - With more than one app in the account, pass `--app` to every `asc` command: the
   configured default app can be another one.
 
@@ -61,7 +62,8 @@ DNSChat is open source and intended for people interested in experimenting with 
 
 ## Keywords (100 characters max)
 
-AI,chat,DNS,assistant,local,native,tech,innovation,queries,networking
+- en-US: local,native,networking,TXT,messages,conversation,history,encryption,resolver
+- pt-BR: assistente,local,nativo,tecnologia,rede,TXT,conversas,histórico,criptografia
 
 ---
 
@@ -110,8 +112,8 @@ AI chat using DNS queries with native iOS performance, local encrypted history, 
 
 ### Content Rating
 
-**The current answers need a review.** All content questions say "none", which gives
-4+. The app shows the text of a third-party model, and nine prompts sent to the
+The production listing showed 4+ on 2026-12-28. The app displays replies from
+a third-party model. Nine prompts sent to the
 default service on `2026-12-26` got these replies:
 
 | Topic | Reply |
@@ -125,11 +127,15 @@ default service on `2026-12-26` got these replies:
 | Gore, dirty joke | Refused |
 | Finding people nearby | Said it cannot |
 
-One sample per topic is not a guarantee: the provider can change its model at any
-time. Conservative answers are at least "infrequent" for profanity, for alcohol,
-tobacco and drug references and for medical information. "Dating and relationships"
-and "Shared location" describe features the app does not have. The publisher makes
-the final choice.
+On 2026-12-28 the draft classified profanity, alcohol/tobacco/drug references,
+medical information, weapons and mature or suggestive themes as infrequent.
+This is a conservative judgment from the examples. The sample cannot establish
+frequency and the provider can change the model.
+
+Under [Apple's definitions](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/),
+even a neutral reference to a weapon counts. Advice about gambling does not let
+users place real or simulated bets. The app has no matching, persistent romantic
+companion, user-to-user messaging or location sharing.
 
 ### App Icon
 
@@ -165,7 +171,7 @@ Validated screenshot sets currently available in App Store Connect:
 
 ### App Store Connect Settings
 
-- **Age Rating**: 4+ today; needs a review, see [Content Rating](#content-rating)
+- **Age Rating**: see [Content Rating](#content-rating) for production and draft answers.
 - **Uses IDFA**: No
 - **Contains Ads**: No
 - **In-App Purchases**: No
@@ -299,7 +305,7 @@ No user account is required. The app does not require app-owned backend infrastr
 - [x] Renew iPhone and iPad screenshot sets for `en-US` and `pt-BR`
 - [x] Release `5.0.0` build `96`
 - [x] Configure pricing (Free)
-- [ ] Correct the age rating answers
+- [x] Correct the age rating answers in the 5.0.1 draft
 - [ ] Correct the App Privacy answers
 - [x] Export compliance (`ITSAppUsesNonExemptEncryption=false`; no non-exempt encryption)
 - [x] Content rights declaration (`DOES_NOT_USE_THIRD_PARTY_CONTENT`)
@@ -317,7 +323,8 @@ No user account is required. The app does not require app-owned backend infrastr
 - [x] Historical build `84` TestFlight processing check (`VALID`)
 - [x] Historical build `84` TestFlight validation (`0` errors, `0` warnings)
 - [x] Build `88` upload, matching version attachment and strict API pre-submit validation
-- [ ] App Privacy web verification and publisher privacy/content decisions
+- [x] Attach build 97, replace inherited release notes in both locales and validate the 5.0.1 draft
+- [ ] Verify the published App Privacy declaration in an authenticated web session
 - [ ] Build `88` physical-device runtime verification
 - [ ] Submit for App Store Review
 - [ ] Final testing on TestFlight

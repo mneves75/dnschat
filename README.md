@@ -213,8 +213,8 @@ Release:
 
 ## Current verification baseline
 
-5.0.1 (97) passes 757 application and 68 native tests, all six TLA+ models, Expo
-Doctor 19/19, the dependency audit and the secret scan. CI builds the iOS and Android
+On 2026-12-26, 5.0.1 (97) passed 757 application and 68 native tests, all six TLA+ models,
+Expo Doctor 19/19, the dependency audit and the secret scan. CI builds the iOS and Android
 release apps and opens the Android one on an emulator. Version 5.0.0 (96) is on the
 App Store; 5.0.1 is a TestFlight beta.
 
@@ -243,9 +243,9 @@ Earlier releases hold the fuller end-to-end record; see the
 Release builds use `xcodebuild archive`, `-exportArchive`, and
 `asc publish testflight`. The [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md)
 records the latest uploaded binary separately from source and simulator proof.
-The App Store production version is `5.0.0`, observed on `2026-12-26`. Its App
-Privacy and age rating answers need a correction, described in the
-[App Store notes](docs/App_store/Apple_App_Store/AppStoreConnect.md). No hardware
+The App Store production version is `5.0.0`, checked on `2026-12-28`. The `5.0.1`
+draft has revised age answers. Verify App Privacy in App Store Connect before
+submission, following the [App Store notes](docs/App_store/Apple_App_Store/AppStoreConnect.md). No hardware
 performance improvement is claimed.
 
 The paragraphs below are release history.
