@@ -57,7 +57,7 @@ overrides:
   # GHSA-2v37-7h3g-55p8. Caret-pinned, not '>=': every consumer here
   # (expo-router, postcss) wants nanoid ^3, and '>=' would resolve to 6.x.
   nanoid: '^3.3.18'
-  node-forge: '^1.4.4'
+  node-forge: '^1.5.0'
   postcss: '>=8.5.18'
   postcss-selector-parser: '^7.1.6'
   'semver@^6': '^6.3.2'
