@@ -7,9 +7,13 @@ This is a behavior spec, not a release log.
 
 ## Core UX
 
-- Chat list: multiple threads persisted locally.
+- Chat list: multiple threads persisted locally. Opening a thread locks further
+  taps through the navigation transition. Only the focused route selects a thread.
 - Thread view: user and assistant bubbles, streaming-like UX (send user message,
   show assistant response when DNS returns).
+- Sending and creating a chat lock immediately. Their button indicators wait
+  180 ms. The response or new thread confirms success. Failed sends keep the
+  existing retry flow. Closing sheets and toasts stop accepting touches.
 - Message paragraphs wrap within the responsive bubble limit, including inside
   native context menus. Short messages keep their intrinsic width.
 - Settings: DNS server selection, mock DNS, transport tests, onboarding reset.

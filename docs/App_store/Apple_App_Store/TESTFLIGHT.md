@@ -4,6 +4,19 @@ To upload your DNSChat iOS app to TestFlight, you'll need to follow these steps:
 
 ## Release state
 
+- **Latest validated TestFlight artifact, 2026-12-30:** 5.0.2 (98) from
+  `6485777` processed as `VALID` and reached `IN_BETA_TESTING` internally.
+  Archive and distribution signatures, privacy manifest and entitlements
+  passed verification. No source maps or ATS local-network exception.
+  Both locales have testing instructions. Strict validation returned zero
+  errors and warnings for TestFlight and the App Store draft with URL checks.
+  Apple has build 98 attached to the draft with automatic release after approval.
+  Authenticated App Privacy matched the signed manifest. Both publication
+  flags were true and every declaration was representable.
+- **5.0.2 (98), 2026-12-29:** the development-signed Release build installed
+  and launched on a physical iPhone. The simulator passed the isolated navigation, invalid
+  input and dismissal checks. This device pass preceded the onboarding press adjustment.
+
 - **App Store submission, 2026-12-28 (São Paulo time):** both the iOS version and
   review submission reported `WAITING_FOR_REVIEW` for `5.0.1` build `97`.
   Release mode is `AFTER_APPROVAL`. The age answers and both locales were updated.
@@ -18,12 +31,12 @@ To upload your DNSChat iOS app to TestFlight, you'll need to follow these steps:
   locale's `whatsNew`. Apple can copy the previous version's notes even when
   the new build is correct. Check that the keywords avoid terms already in
   the localized name and subtitle, then run strict validation.
-- **Latest validated TestFlight artifact:** `5.0.1` build `97`, tagged
+- **Previous validated TestFlight artifact:** `5.0.1` build `97`, tagged
   `v5.0.1-beta1` from `4b66433`, processed `VALID` on `2026-12-26`. Archived by the
   `ios` workflow and signed locally, like `5.0.0`. No source maps, no ATS
   local-networking exception. Strict validation reports `0` errors and `0` warnings,
   and both test notes are saved.
-- **Previous validated TestFlight artifact, now in production:** `5.0.0` build `96`, tagged
+- **Previous validated TestFlight artifact:** `5.0.0` build `96`, tagged
   `v5.0.0-beta1` from `fc958bd`, processed `VALID` on `2026-12-24`. The `ios`
   workflow archived it unsigned with Xcode `27.3` (`27C47`); it was signed locally
   with the existing store profile. No source maps, no ATS local-networking
@@ -47,8 +60,8 @@ To upload your DNSChat iOS app to TestFlight, you'll need to follow these steps:
   contains no source maps, and its Info.plist has no App Transport Security
   local-networking exception. It replaces `4.4.7` build `92`. Build `90`
   (`4.4.5`) was never uploaded.
-- **Latest production App Store release:** `5.0.0` build `96`, observed as
-  `READY_FOR_SALE` on `2026-12-26`. TestFlight validation does not prove
+- **Latest production App Store release:** `5.0.1` build `97`, observed as
+  `READY_FOR_SALE` in App Store Connect and live in Brazil and the US on `2026-12-29`. TestFlight validation does not prove
   production publication.
 
 ## TestFlight upload process
@@ -332,7 +345,17 @@ After upload:
 3. **Feedback**: Collect user feedback through TestFlight
 4. **Iterate**: Upload new builds for continuous testing
 
-### What to test for 5.0.1 build 97
+### What to test for 5.0.2 build 98
+
+- Double-tap New Conversation, return to the list and count one new row.
+  Reopen an older chat and confirm it retains focus.
+- Submit punctuation alone. Expect an error with the draft intact. Dismiss
+  it, then open a conversation's action sheet and cancel without deleting.
+- Check Reduce Motion and the fixed touch target at the edge of the send
+  button. Developers cover delayed sends and retries with local test fixtures.
+- Confirm About reports 5.0.2 (98).
+
+### Historical testing scope for 5.0.1 build 97
 
 - Update in place, then confirm existing chats open after a cold restart.
 - Ask for a table and confirm that it fits the bubble, also with Display Zoom on.

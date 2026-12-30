@@ -6,8 +6,25 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+## [5.0.2-beta1] - 2026-12-30
+
+Build 98 is active on internal TestFlight. Both strict validations passed.
+
+Build `97` -> `98`. Interactions verified on the iOS Release simulator.
+Signed installation and launch verified on a physical iPhone.
+
+### Changed
+
+- Prevent rapid taps from opening competing conversation routes.
+- Keep mobile press targets stationary in onboarding and chat, delay progress on fast sends and chat
+  creation, and prevent duplicate sends and retry taps during dismissal.
+- Hide closing sheets and notifications from touch and accessibility navigation.
+
 ### Security
 
+- Updated all three minimatch resolutions to 11.0.30 for GHSA-p9q2-3w37-w9wr.
+- Updated the transitive web dependency `ua-parser-js` from 1.0.41 to 1.0.42
+  for GHSA-xmcr-vgrj-vxj8 within the existing fbjs dependency range.
 - Raised the `node-forge` floor to 1.5.0 for the Expo CLI and its certificate
   utilities. This changes the development tools after build 97.
 

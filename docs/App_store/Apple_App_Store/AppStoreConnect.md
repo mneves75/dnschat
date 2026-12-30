@@ -2,8 +2,15 @@
 
 ## Release state
 
-- **Production:** `5.0.0` build `96`, released on `2026-12-26`; tag `v5.0.0`.
-- **Submitted:** `5.0.1` build `97` reached `WAITING_FOR_REVIEW` on
+- **Draft:** 5.0.2 (98) reached `PREPARE_FOR_SUBMISSION` on 2026-12-30.
+  Build 98 is attached with `AFTER_APPROVAL`. Both locales retain the
+  third-party disclosure and have updated release notes. The age answers
+  were checked. Strict validation with URL checks returned zero errors and
+  warnings. Authenticated App Privacy confirmed publication of Other User Content
+  for app functionality only, unlinked and without tracking, matching build 98.
+
+- **Production:** `5.0.1` build `97`, released on `2026-12-29`. Verified in Brazil and the US.
+- **Prior submission:** `5.0.1` build `97` reached `WAITING_FOR_REVIEW` on
   `2026-12-28` (São Paulo time). See [TESTFLIGHT.md](TESTFLIGHT.md).
 - **App Privacy:** App Store Connect confirmed publication of "Other User Content"
   for app functionality, unlinked and without tracking. This replaces "Data Not
@@ -13,6 +20,20 @@
   returned `TWELVE_PLUS` in `appStoreAgeRating`. Ratings vary by region and OS.
 - With more than one app in the account, pass `--app` to every `asc` command: the
   configured default app can be another one.
+
+## Release notes for 5.0.2
+
+**en-US**
+
+Tapping New Conversation twice quickly now opens one chat. Send and retry
+buttons ignore repeated taps while work is underway. Short waits no longer
+flash a progress indicator.
+
+**pt-BR**
+
+Dois toques rápidos em Nova conversa agora abrem uma única conversa. Os botões
+de envio e de nova tentativa ignoram toques repetidos durante a operação.
+O indicador de progresso só aparece quando a espera se prolonga.
 
 ## App Store Listing Information
 
@@ -161,9 +182,9 @@ Validated screenshot sets currently available in App Store Connect:
 ### Bundle Information
 
 - **Bundle ID**: `<BUNDLE_ID>`
-- **Repository target**: `4.4.3` build `88` (from `package.json` via `sync-versions`)
-- **Latest validated TestFlight artifact**: `4.4.3` build `88`
-- **Latest production App Store release**: `5.0.0` (verified `2026-12-26`)
+- **Repository target**: `5.0.2` build `98` (from `package.json` via `sync-versions`)
+- **Latest validated TestFlight artifact**: see [the distribution record](TESTFLIGHT.md#release-state)
+- **Latest production App Store release**: `5.0.1` (verified `2026-12-29`)
 - **App Store Connect internal IDs**: intentionally omitted from public docs; keep exact IDs in private release notes.
 - **Minimum iOS Version**: 16.4
 - **Device Support**: iPhone, iPad

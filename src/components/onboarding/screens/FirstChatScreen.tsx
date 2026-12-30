@@ -19,7 +19,12 @@ import { useTranslation } from "../../../i18n";
 import { useMotionReduction } from "../../../context/AccessibilityContext";
 import { SendIcon } from "../../icons/SendIcon";
 import { MESSAGE_CONSTANTS } from "../../../constants/appConstants";
+import { useDelayedProgress } from "../../../ui/hooks/useDelayedProgress";
 import { devWarn } from "../../../utils/devLog";
+
+const composerInset = LiquidGlassSpacing.xs;
+const composerBorder = 1;
+const composerRadius = LiquidGlassSpacing.xl;
 
 interface Message {
   id: string;
@@ -51,6 +56,7 @@ export function FirstChatScreen() {
   ]);
   const [inputText, setInputText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const showProgress = useDelayedProgress(isLoading);
   const [hasTriedChat, setHasTriedChat] = useState(false);
   const [navigationHeight, setNavigationHeight] = useState(0);
 
@@ -318,18 +324,7 @@ export function FirstChatScreen() {
           />
           <PressableRipple
             testID="onboarding-first-chat-send"
-            style={[
-              styles.sendButton,
-              {
-                backgroundColor:
-                  !inputText.trim() || isLoading
-                    ? palette.textTertiary
-                    : palette.userBubble,
-                width: minimumTouchTarget,
-                height: minimumTouchTarget,
-                borderRadius: minimumTouchTarget / 2,
-              },
-            ]}
+            style={styles.sendButton}
             onPress={sendMessage}
             disabled={!inputText.trim() || isLoading}
             variant="icon"
@@ -350,15 +345,33 @@ export function FirstChatScreen() {
               busy: isLoading,
             }}
           >
-            {isLoading ? (
-              <Text
-                style={[typography.headline, { color: palette.textOnChroma }]}
-              >
-                …
-              </Text>
-            ) : (
-              <SendIcon size={20} isActive={!!inputText.trim()} />
-            )}
+            <View
+              style={[
+                styles.sendFace,
+                {
+                  backgroundColor:
+                    !inputText.trim() || isLoading
+                      ? palette.textTertiary
+                      : palette.userBubble,
+                  width: minimumTouchTarget,
+                  height: minimumTouchTarget,
+                  borderRadius: Math.max(
+                    0,
+                    composerRadius - composerInset - composerBorder,
+                  ),
+                },
+              ]}
+            >
+              {showProgress ? (
+                <Text
+                  style={[typography.headline, { color: palette.textOnChroma }]}
+                >
+                  …
+                </Text>
+              ) : (
+                <SendIcon size={20} isActive={!!inputText.trim()} />
+              )}
+            </View>
           </PressableRipple>
         </View>
       </KeyboardStickyView>
@@ -519,10 +532,11 @@ const styles = StyleSheet.create({
   inputContainer: {
     flexDirection: "row",
     alignItems: "flex-end",
-    paddingHorizontal: LiquidGlassSpacing.sm,
-    paddingVertical: LiquidGlassSpacing.xs,
-    borderRadius: LiquidGlassSpacing.xl,
-    borderWidth: 1,
+    paddingStart: LiquidGlassSpacing.sm,
+    paddingEnd: composerInset,
+    paddingVertical: composerInset,
+    borderRadius: composerRadius,
+    borderWidth: composerBorder,
   },
   textInput: {
     flex: 1,
@@ -531,8 +545,10 @@ const styles = StyleSheet.create({
     maxHeight: 100,
   },
   sendButton: {
+    marginLeft: LiquidGlassSpacing.xs,
+  },
+  sendFace: {
     alignItems: "center",
     justifyContent: "center",
-    marginLeft: LiquidGlassSpacing.xs,
   },
 });

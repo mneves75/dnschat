@@ -50,7 +50,8 @@ import {
   LiquidGlassSpacing,
   getMinimumTouchTarget,
 } from "../ui/theme/liquidGlassSpacing";
-import { SpringConfig, buttonPressScale } from "../utils/animations";
+import { useDelayedProgress } from "../ui/hooks/useDelayedProgress";
+import { SpringConfig } from "../utils/animations";
 import { useMotionReduction } from "../context/AccessibilityContext";
 import { HapticFeedback } from "../utils/haptics";
 import { SendIcon } from "./icons/SendIcon";
@@ -179,7 +180,8 @@ export function ChatInput({
 
   // Reanimated shared values for UI thread performance
   const inputHeight = useSharedValue(heightConstraints.min);
-  const scale = useSharedValue(1);
+  const sending = useRef(false);
+  const showProgress = useDelayedProgress(isLoading);
   const resolvedPlaceholder = placeholder ?? t("screen.chatInput.placeholder");
   const canSend = message.trim().length > 0 && !isLoading;
   const showCharacterCount = message.length >= CHARACTER_COUNTER_THRESHOLD;
@@ -263,17 +265,6 @@ export function ChatInput({
   }, [message, inputHeight, heightConstraints.min, shouldReduceMotion]);
 
   /**
-   * Animated Button Style
-   *
-   * Press-scale only. Enabled/disabled is a solid background swap (see
-   * sendButtonBackground) — opacity was stacking on a translucent tint and
-   * made the idle control invisible on dark inputs.
-   */
-  const animatedButtonStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.get() }],
-  }));
-
-  /**
    * Animated Input Style
    *
    * Height animation uses shared value to avoid re-renders.
@@ -336,9 +327,10 @@ export function ChatInput({
 
   const handleSend = async () => {
     const text = message.trim();
-    if (!text || isLoading) {
+    if (!text || isLoading || sending.current) {
       return;
     }
+    sending.current = true;
     HapticFeedback.medium();
     lastSendRef.current = { at: Date.now(), text };
     setMessage("");
@@ -354,47 +346,18 @@ export function ChatInput({
       });
     }
 
-    const accepted = await onSendMessage(text);
+    let accepted: boolean;
+    try {
+      accepted = await onSendMessage(text);
+    } catch (error) {
+      sending.current = false;
+      throw error;
+    }
+    sending.current = false;
     if (!accepted) {
       lastSendRef.current = { at: Number.NEGATIVE_INFINITY, text: "" };
       setMessage((current) => (current === "" ? text : current));
     }
-  };
-
-  /**
-   * Handle Press In
-   *
-   * Provides immediate tactile feedback:
-   * - Scale animation (0.96x — canonical press value)
-   * - Light haptic feedback
-   *
-   * Only triggers when send is enabled (canSend).
-   */
-  const handlePressIn = () => {
-    if (canSend) {
-      HapticFeedback.light();
-      // Non-bouncy spring to prevent overshoot above 1.0; skip when reducing motion.
-      scale.set(
-        shouldReduceMotion
-          ? buttonPressScale
-          : withSpring(buttonPressScale, SpringConfig.press),
-      );
-    }
-  };
-
-  /**
-   * Handle Press Out
-   *
-   * Returns button to normal scale (1.0x).
-   * Spring animation provides natural feel.
-   */
-  const handlePressOut = () => {
-    if (shouldReduceMotion) {
-      scale.set(1);
-      return;
-    }
-    // Non-bouncy spring to prevent overshoot above 1.0
-    scale.set(withSpring(1, SpringConfig.press));
   };
 
   /**
@@ -459,20 +422,14 @@ export function ChatInput({
    * blocking touches to the TextInput underneath.
    */
   const renderSendButton = () => (
-    // Disc chrome lives on Animated.View — putting backgroundColor on an
-    // animated Pressable wrapper dropped the fill at runtime (function-style
-    // style inside the pressable), leaving only the arrow glyph. Position +
-    // scale stay on this wrapper; press handling is a plain child pressable.
     <Animated.View
       style={[
-        animatedButtonStyle,
         animatedButtonPosition,
         styles.integratedSendButton,
         {
           width: minimumTouchTarget,
           height: minimumTouchTarget,
           borderRadius: minimumTouchTarget / 2,
-          backgroundColor: sendButtonBackground,
           overflow: "hidden",
           // style form required on RN Web (prop form is deprecated there).
           pointerEvents: canSend ? "auto" : "none",
@@ -488,12 +445,8 @@ export function ChatInput({
           justifyContent: "center",
         }}
         onPress={handleSend}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
         disabled={!canSend}
         variant="icon"
-        // Wrapper owns the press-scale animation; disable the built-in one.
-        pressScale={false}
         borderless
         rippleRadius={minimumTouchTarget / 2}
         pressedOpacity={0.85}
@@ -505,13 +458,28 @@ export function ChatInput({
             : t("components.chatInput.sendLabel")
         }
         accessibilityHint={t("components.chatInput.sendHint")}
-        accessibilityState={{ disabled: !canSend }}
+        accessibilityState={{ disabled: !canSend, busy: isLoading }}
       >
-        {isLoading ? (
-          <ActivityIndicator size="small" color={palette.bubbleTextOnBlue} />
-        ) : (
-          <SendIcon size={20} />
-        )}
+        <View
+          style={{
+            width: minimumTouchTarget,
+            height: minimumTouchTarget,
+            borderRadius: minimumTouchTarget / 2,
+            backgroundColor: sendButtonBackground,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          {showProgress ? (
+            <ActivityIndicator
+              testID={testID ? `${testID}-progress` : undefined}
+              size="small"
+              color={palette.bubbleTextOnBlue}
+            />
+          ) : (
+            <SendIcon size={20} />
+          )}
+        </View>
       </PressableRipple>
     </Animated.View>
   );

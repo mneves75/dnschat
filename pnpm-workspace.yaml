@@ -6,8 +6,8 @@ packages:
 # Supply-chain policy: pnpm 11 keeps minimumReleaseAge at its 1-day default.
 # Add a minimumReleaseAgeExclude entry only for a required same-day Expo patch,
 # and delete it once that version has aged past the window. trustPolicy stays
-# unset: no-downgrade flags semver@6.3.1 and ua-parser-js@1.0.41, long-stable
-# releases that predate npm provenance and are pinned upstream.
+# unset: no-downgrade flags semver@6.3.1, a long-stable release that
+# predates npm provenance and is pinned upstream.
 
 # React Native/Expo compatibility fallback.
 nodeLinker: hoisted
@@ -53,7 +53,9 @@ overrides:
   handlebars: '^4.7.10'
   js-yaml: '^5.4.1'
   markdown-it: '^14.3.3'
-  'minimatch@^10': '^11.0.8'
+  # Retain the existing 10.x tooling override and bound both selectors.
+  'minimatch@^10': '^11.0.25'
+  'minimatch@^11': '^11.0.25'
   # GHSA-2v37-7h3g-55p8. Caret-pinned, not '>=': every consumer here
   # (expo-router, postcss) wants nanoid ^3, and '>=' would resolve to 6.x.
   nanoid: '^3.3.18'

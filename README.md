@@ -7,7 +7,7 @@ DNS TXT queries (default DNS server: `llm.pieter.com`). The app includes:
 - JavaScript fallback transports (UDP/TCP) for constrained networks
 - An in-app Logs screen to inspect attempts, failures, and fallbacks
 
-[![Version](https://img.shields.io/badge/version-5.0.1-blue.svg)](.)
+[![Version](https://img.shields.io/badge/version-5.0.2-blue.svg)](.)
 [![React Native](https://img.shields.io/badge/React%20Native-0.88.2-blue.svg)](https://reactnative.dev/)
 [![Expo](https://img.shields.io/badge/Expo-58.1.x-black.svg)](https://expo.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0.x-blue.svg)](https://www.typescriptlang.org/)
@@ -31,7 +31,7 @@ DNS TXT queries (default DNS server: `llm.pieter.com`). The app includes:
 
 ## Tech stack
 
-- App version: `5.0.1` (build `97`); the App Store has `5.0.0`. Distribution status is in the [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md) and the December 2026 audit in [AUDIT-REPORT-2026-12.md](docs/technical/AUDIT-REPORT-2026-12.md).
+- App version: `5.0.2` (build `98`). The Brazilian and US storefronts showed `5.0.1` on December 29, 2026. Distribution status is in the [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md) and the December 2026 audit in [AUDIT-REPORT-2026-12.md](docs/technical/AUDIT-REPORT-2026-12.md).
 - Expo workflow: Expo Router + EAS-compatible native config
 - Expo SDK: `58.1.x`
 - React: `19.3.0`
@@ -213,10 +213,12 @@ Release:
 
 ## Current verification baseline
 
-On 2026-12-26, 5.0.1 (97) passed 757 application and 68 native tests, all six TLA+ models,
-Expo Doctor 19/19, the dependency audit and the secret scan. CI builds the iOS and Android
-release apps and opens the Android one on an emulator. Apple received 5.0.1 (97)
-for App Review on 2026-12-28 (São Paulo time).
+On 2026-12-29, 5.0.2 (98) passed 763 application and 68 native tests, all six TLA+ models,
+Expo Doctor 19/19, the dependency audit and the secret scan. The CI workflow is configured to build
+iOS and Android releases. The local Android artifact check was skipped because
+there was no Android build. In the iOS Release simulator,
+a double tap created one conversation. Invalid input stayed in the composer,
+and the action sheet closed without deleting the conversation.
 
 The 4.4.9 beta preserves ciphertext when its device-only key is missing,
 rejects ambiguous DNS wire names, and removes Android's unowned legacy lookup.
@@ -243,8 +245,8 @@ Earlier releases hold the fuller end-to-end record; see the
 Release builds use `xcodebuild archive`, `-exportArchive`, and
 `asc publish testflight`. The [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md)
 records the latest uploaded binary separately from source and simulator proof.
-The App Store offered `5.0.0` when `5.0.1` was submitted for automatic release after
-approval. The [App Store notes](docs/App_store/Apple_App_Store/AppStoreConnect.md)
+Apple released `5.0.1` (97) on 2026-12-29. Build 98 of 5.0.2 entered internal
+TestFlight testing on 2026-12-30. The [App Store notes](docs/App_store/Apple_App_Store/AppStoreConnect.md)
 record the updated age answers and App Privacy verification. No hardware
 performance improvement is claimed.
 

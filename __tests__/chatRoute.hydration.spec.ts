@@ -32,6 +32,7 @@ jest.mock("expo-router", () => {
     Link,
     useLocalSearchParams: () => mockRouteParams,
     useRouter: () => mockRouter,
+    useIsFocused: () => mockFocused,
   };
 });
 jest.mock("../src/i18n", () =>
@@ -66,6 +67,7 @@ jest.mock("../src/services/ShareService", () => ({
 }));
 jest.mock("../src/utils/appAlert", () => ({ appAlert: jest.fn() }));
 
+let mockFocused = true;
 let mockRouteParams: { threadId?: string | string[] } = {};
 const mockRouter = { replace: jest.fn(), push: jest.fn(), back: jest.fn() };
 let mockChatState: {
@@ -119,6 +121,7 @@ const chatScreenCount = (tree: ReactTestRenderer) =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockFocused = true;
   mockRouteParams = {};
   mockChatState = { chats: [], currentChat: null, isLoading: false };
   mockChatActions.loadChats.mockResolvedValue(undefined);
@@ -220,6 +223,20 @@ describe("chat route hydration", () => {
       pathname: "/chat/[threadId]",
       params: { threadId: "recovered-thread" },
     });
+  });
+
+  it("keeps a background thread from reclaiming the active chat", async () => {
+    const previous = makeChat("previous");
+    const active = makeChat("active");
+    mockFocused = false;
+    mockRouteParams = { threadId: previous.id };
+    mockChatState = {
+      chats: [previous, active],
+      currentChat: active,
+      isLoading: false,
+    };
+    await renderRoute();
+    expect(mockChatActions.setCurrentChat).not.toHaveBeenCalled();
   });
 
   it("renders the chat screen and selects an existing thread that is not current", async () => {
