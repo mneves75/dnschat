@@ -8,7 +8,8 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [5.0.2-beta1] - 2026-12-29
 
-Build `97` -> `98`. Local verification candidate.
+Build `97` -> `98`. Interactions verified on the iOS Release simulator.
+Signed installation and launch verified on a physical iPhone.
 
 ### Changed
 

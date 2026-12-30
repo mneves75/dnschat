@@ -75,8 +75,19 @@ the installed dependency controls; the audit reports zero advisories. The
 signed iOS Release build also passes. Runtime and distribution proof remain
 separate requirements; dependency checks do not establish hardware behavior.
 
-Version 5.0.0 (96) is in production on the App Store since 2026-12-26. Its archive
-has no source maps and no ATS local-network exception.
+Apple released 5.0.1 (97) on 2026-12-29. Its archive has no source maps
+and no ATS local-network exception. The 5.0.2 (98) interaction changes keep
+the resolver, storage, privacy manifest and third-party disclosure unchanged.
+The local DNS harness verified a synthetic response on loopback.
+
+### Release operator response
+
+If a release device goes missing, lock it remotely and revoke its access to
+Apple and GitHub. Invalidate affected signing certificates, API keys and
+sessions. Check the Apple submission history, GitHub audit log and recent
+builds against approved commits. Pause distribution until an authorized
+operator verifies replacement credentials on a protected device. Never put
+signing material or customer data in the incident record.
 
 Internal TestFlight 4.4.9 (94) is processed VALID with zero strict-validation
 errors/warnings and bilingual testing notes. Its final archive/IPA has no
@@ -130,6 +141,11 @@ The 2026-09-15 pre-production review (4.4.5) closed these gaps:
   session confirmed publication of the same disclosure as the 5.0.1 manifest:
   Other User Content for App Functionality, unlinked and without tracking.
   This does not establish a retention or deletion policy for the DNS service.
+  On 2026-12-29 the owner explicitly renewed SEC-16 and CMP-06 for 5.0.2
+  (98) through 2027-03-26, conditional on disclosure in the app and store.
+  The public US listing still describes Other User Content for App
+  Functionality, unlinked to identity. Recheck the authenticated declaration
+  before submission.
 
 - The 2026-12-28 lockfile update raises `node-forge` to 1.5.0 for the Expo CLI
   and its certificate helper. The update applies to future tool installations.

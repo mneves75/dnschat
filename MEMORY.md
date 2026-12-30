@@ -11,6 +11,14 @@ Machine-independent inspector result: `memory/project-environment.json`.
 
 ## Active Work
 
+- **5.0.2 (98), 2026-12-29:** the Release simulator reproduced two chat
+  creations and a render loop after a fast double tap. Guard navigation through
+  focus change and allow only the focused route to select a chat. The retest
+  persisted one new thread. `verify:all` passed 763 app and 68 native tests.
+  See [the distribution record](docs/App_store/Apple_App_Store/TESTFLIGHT.md#release-state).
+- **5.0.1 (97)** reached `READY_FOR_SALE` and both Brazil and US listings on
+  2026-12-29. The following submission notes are historical.
+
 - **5.0.1 build 97 (2026-12-28):** Apple received the submission (`WAITING_FOR_REVIEW`, automatic release after approval). TestFlight `VALID`, tag `v5.0.1-beta1` at `4b66433`. Strict validation passed and the authenticated App Privacy readback confirmed publication. At submission, production remained 5.0.0 (`v5.0.0` at `fc958bd`). Check the public listing before tagging. See `memory/2026-12-28.md` and `docs/App_store/Apple_App_Store/AppStoreConnect.md`.
 - **5.0.0 rollout (2026-12-25):** the public site is live at https://mneves75.github.io/dnschat/ (GitHub Pages, deployed by hand with the `pages` workflow); the dev-signed 5.0.0 (96) is installed in place on the authorized iPhone and its process survived launch, with no screen proof; the App Store draft became 5.0.0 with build 96. See `memory/2026-12-25.md`.
 - **5.0.0 build 96 staging candidate (`v5.0.0-beta1`, 2026-12-24, PR #257):** Expo SDK 58, React Native 0.88 and every other dependency; layout shifts fixed at their cause in the app and the site; site first load -93% bytes; key-handling TLA+ model rewritten and checked against the real service; downgrade history defect `F6` fixed; iOS archives in CI. TestFlight `VALID` and `IN_BETA_TESTING` from the archive of `fc958bd`, strict validation 0 errors / 0 warnings, both test notes saved. 748 app and 68 native tests. Production remains blocked on the provider-policy and unauthenticated-DNS decisions; do not tag clean `v5.0.0`. Evidence and lessons: `memory/2026-12-24.md`.
