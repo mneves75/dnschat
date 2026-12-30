@@ -324,21 +324,7 @@ export function FirstChatScreen() {
           />
           <PressableRipple
             testID="onboarding-first-chat-send"
-            style={[
-              styles.sendButton,
-              {
-                backgroundColor:
-                  !inputText.trim() || isLoading
-                    ? palette.textTertiary
-                    : palette.userBubble,
-                width: minimumTouchTarget,
-                height: minimumTouchTarget,
-                borderRadius: Math.max(
-                  0,
-                  composerRadius - composerInset - composerBorder,
-                ),
-              },
-            ]}
+            style={styles.sendButton}
             onPress={sendMessage}
             disabled={!inputText.trim() || isLoading}
             variant="icon"
@@ -359,15 +345,33 @@ export function FirstChatScreen() {
               busy: isLoading,
             }}
           >
-            {showProgress ? (
-              <Text
-                style={[typography.headline, { color: palette.textOnChroma }]}
-              >
-                …
-              </Text>
-            ) : (
-              <SendIcon size={20} isActive={!!inputText.trim()} />
-            )}
+            <View
+              style={[
+                styles.sendFace,
+                {
+                  backgroundColor:
+                    !inputText.trim() || isLoading
+                      ? palette.textTertiary
+                      : palette.userBubble,
+                  width: minimumTouchTarget,
+                  height: minimumTouchTarget,
+                  borderRadius: Math.max(
+                    0,
+                    composerRadius - composerInset - composerBorder,
+                  ),
+                },
+              ]}
+            >
+              {showProgress ? (
+                <Text
+                  style={[typography.headline, { color: palette.textOnChroma }]}
+                >
+                  …
+                </Text>
+              ) : (
+                <SendIcon size={20} isActive={!!inputText.trim()} />
+              )}
+            </View>
           </PressableRipple>
         </View>
       </KeyboardStickyView>
@@ -541,8 +545,10 @@ const styles = StyleSheet.create({
     maxHeight: 100,
   },
   sendButton: {
+    marginLeft: LiquidGlassSpacing.xs,
+  },
+  sendFace: {
     alignItems: "center",
     justifyContent: "center",
-    marginLeft: LiquidGlassSpacing.xs,
   },
 });

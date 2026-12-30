@@ -14,7 +14,7 @@ Signed installation and launch verified on a physical iPhone.
 ### Changed
 
 - Prevent rapid taps from opening competing conversation routes.
-- Keep mobile press targets stationary, delay progress on fast sends and chat
+- Keep mobile press targets stationary in onboarding and chat, delay progress on fast sends and chat
   creation, and prevent duplicate sends and retry taps during dismissal.
 - Hide closing sheets and notifications from touch and accessibility navigation.
 
