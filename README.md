@@ -245,7 +245,8 @@ Earlier releases hold the fuller end-to-end record; see the
 Release builds use `xcodebuild archive`, `-exportArchive`, and
 `asc publish testflight`. The [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md)
 records the latest uploaded binary separately from source and simulator proof.
-Apple released `5.0.1` (97) on 2026-12-29. The [App Store notes](docs/App_store/Apple_App_Store/AppStoreConnect.md)
+Apple released `5.0.1` (97) on 2026-12-29. Build 98 of 5.0.2 entered internal
+TestFlight testing on 2026-12-30. The [App Store notes](docs/App_store/Apple_App_Store/AppStoreConnect.md)
 record the updated age answers and App Privacy verification. No hardware
 performance improvement is claimed.
 

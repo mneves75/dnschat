@@ -6,7 +6,9 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
-## [5.0.2-beta1] - 2026-12-29
+## [5.0.2-beta1] - 2026-12-30
+
+Build 98 is active on internal TestFlight. Both strict validations passed.
 
 Build `97` -> `98`. Interactions verified on the iOS Release simulator.
 Signed installation and launch verified on a physical iPhone.

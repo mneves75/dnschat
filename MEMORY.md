@@ -11,6 +11,10 @@ Machine-independent inspector result: `memory/project-environment.json`.
 
 ## Active Work
 
+- **2026-12-30:** 5.0.2 (98) from `6485777` is valid and active on internal
+  TestFlight. Both strict validations passed. Authenticated App Privacy matched
+  the signed manifest. See [the journal](memory/2026-12-30.md).
+
 - **5.0.2 (98), 2026-12-29:** the Release simulator reproduced two chat
   creations and a render loop after a fast double tap. Guard navigation through
   focus change and allow only the focused route to select a chat. The retest

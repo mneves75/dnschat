@@ -2,6 +2,13 @@
 
 ## Release state
 
+- **Draft:** 5.0.2 (98) reached `PREPARE_FOR_SUBMISSION` on 2026-12-30.
+  Build 98 is attached with `AFTER_APPROVAL`. Both locales retain the
+  third-party disclosure and have updated release notes. The age answers
+  were checked. Strict validation with URL checks returned zero errors and
+  warnings. Authenticated App Privacy confirmed publication of Other User Content
+  for app functionality only, unlinked and without tracking, matching build 98.
+
 - **Production:** `5.0.1` build `97`, released on `2026-12-29`. Verified in Brazil and the US.
 - **Prior submission:** `5.0.1` build `97` reached `WAITING_FOR_REVIEW` on
   `2026-12-28` (São Paulo time). See [TESTFLIGHT.md](TESTFLIGHT.md).
