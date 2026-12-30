@@ -20,6 +20,9 @@ Signed installation and launch verified on a physical iPhone.
 
 ### Security
 
+- Updated all three minimatch resolutions to 11.0.30 for GHSA-p9q2-3w37-w9wr.
+- Updated the transitive web dependency `ua-parser-js` from 1.0.41 to 1.0.42
+  for GHSA-xmcr-vgrj-vxj8 within the existing fbjs dependency range.
 - Raised the `node-forge` floor to 1.5.0 for the Expo CLI and its certificate
   utilities. This changes the development tools after build 97.
 

@@ -150,6 +150,12 @@ The 2026-09-15 pre-production review (4.4.5) closed these gaps:
 - The 2026-12-28 lockfile update raises `node-forge` to 1.5.0 for the Expo CLI
   and its certificate helper. The update applies to future tool installations.
   The archived build 97 predates it. Neither consumer is imported by the app.
+- On 2026-12-30 the audit also flagged minimatch 11.0.19. The 11.0.25
+  floor resolves all three tooling paths to 11.0.30 for GHSA-p9q2-3w37-w9wr.
+- The 5.0.2 lockfile resolves the web dependency `fbjs` to use
+  `ua-parser-js` 1.0.42 for GHSA-xmcr-vgrj-vxj8. The GitHub audit failure
+  reproduced locally before the update. The frozen install and audit passed
+  afterward without a new exception.
 - One dependency advisory is accepted: `GHSA-rwwr-mcmf-whxp` (High, `plist@3`).
   It is reached only through Expo's config plugins at build time, where it
   parses this repository's own Xcode files, and it is not in the app bundle. The
