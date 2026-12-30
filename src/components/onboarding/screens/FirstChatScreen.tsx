@@ -19,7 +19,12 @@ import { useTranslation } from "../../../i18n";
 import { useMotionReduction } from "../../../context/AccessibilityContext";
 import { SendIcon } from "../../icons/SendIcon";
 import { MESSAGE_CONSTANTS } from "../../../constants/appConstants";
+import { useDelayedProgress } from "../../../ui/hooks/useDelayedProgress";
 import { devWarn } from "../../../utils/devLog";
+
+const composerInset = LiquidGlassSpacing.xs;
+const composerBorder = 1;
+const composerRadius = LiquidGlassSpacing.xl;
 
 interface Message {
   id: string;
@@ -51,6 +56,7 @@ export function FirstChatScreen() {
   ]);
   const [inputText, setInputText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const showProgress = useDelayedProgress(isLoading);
   const [hasTriedChat, setHasTriedChat] = useState(false);
   const [navigationHeight, setNavigationHeight] = useState(0);
 
@@ -327,7 +333,10 @@ export function FirstChatScreen() {
                     : palette.userBubble,
                 width: minimumTouchTarget,
                 height: minimumTouchTarget,
-                borderRadius: minimumTouchTarget / 2,
+                borderRadius: Math.max(
+                  0,
+                  composerRadius - composerInset - composerBorder,
+                ),
               },
             ]}
             onPress={sendMessage}
@@ -350,7 +359,7 @@ export function FirstChatScreen() {
               busy: isLoading,
             }}
           >
-            {isLoading ? (
+            {showProgress ? (
               <Text
                 style={[typography.headline, { color: palette.textOnChroma }]}
               >
@@ -519,10 +528,11 @@ const styles = StyleSheet.create({
   inputContainer: {
     flexDirection: "row",
     alignItems: "flex-end",
-    paddingHorizontal: LiquidGlassSpacing.sm,
-    paddingVertical: LiquidGlassSpacing.xs,
-    borderRadius: LiquidGlassSpacing.xl,
-    borderWidth: 1,
+    paddingStart: LiquidGlassSpacing.sm,
+    paddingEnd: composerInset,
+    paddingVertical: composerInset,
+    borderRadius: composerRadius,
+    borderWidth: composerBorder,
   },
   textInput: {
     flex: 1,

@@ -9,13 +9,12 @@
  *   testID, hitSlop, onPress, onPressIn/Out, onLongPress, disabled, etc.).
  *
  * Press-feedback model (iOS):
- * - Button variants ("primary" | "icon" | "destructive") scale to 0.96 on press.
+ * - Button contents scale to 0.96 on press.
  *   Scale is the right affordance for a discrete control and reads as tactile.
  * - Surface variant (rows, cards, list items) keeps an opacity dim only — scaling
  *   a full-width row looks cheap, so it is intentionally excluded.
  * - The per-variant default can be overridden per call site with `pressScale`.
- * - Reduce Motion and Android both fall back to the opacity dim (no scale), so a
- *   feedback signal is always present without motion.
+ * - Reduce Motion uses opacity on iOS. Android keeps the system ripple.
  *
  * The scale spring is critically damped (SpringConfig.press, overshootClamping)
  * so the control never springs back above 1.0.
@@ -41,8 +40,6 @@ import { SpringConfig, buttonPressScale } from "../utils/animations";
 import { useMotionReduction } from "../context/AccessibilityContext";
 
 type RippleVariant = "surface" | "primary" | "destructive" | "icon";
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export interface PressableRippleProps extends Omit<
   PressableProps,
@@ -117,6 +114,7 @@ export const PressableRipple = forwardRef<
     // Scale only on iOS, only for opted-in variants, never when reducing motion.
     const scaleEnabled =
       Platform.OS === "ios" &&
+      React.isValidElement(children) &&
       !shouldReduceMotion &&
       (pressScale ?? SCALE_ON_PRESS_BY_VARIANT[variant]);
 
@@ -146,7 +144,7 @@ export const PressableRipple = forwardRef<
     };
 
     return (
-      <AnimatedPressable
+      <Pressable
         ref={ref}
         android_ripple={
           Platform.OS === "android"
@@ -155,15 +153,15 @@ export const PressableRipple = forwardRef<
         }
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
-        style={[
-          style,
-          dimsOnPress && isPressed && { opacity: pressedOpacity },
-          scaleEnabled && animatedScaleStyle,
-        ]}
+        style={[style, dimsOnPress && isPressed && { opacity: pressedOpacity }]}
         {...rest}
       >
-        {children}
-      </AnimatedPressable>
+        {scaleEnabled ? (
+          <Animated.View style={animatedScaleStyle}>{children}</Animated.View>
+        ) : (
+          children
+        )}
+      </Pressable>
     );
   },
 );

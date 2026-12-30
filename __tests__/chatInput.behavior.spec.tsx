@@ -96,13 +96,67 @@ describe("ChatInput behavior", () => {
     jest.clearAllMocks();
   });
 
+  it("locks keyboard and button submission together until settlement", async () => {
+    let finish!: (accepted: boolean) => void;
+    const onSendMessage = jest.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const tree = renderChatInput({ onSendMessage });
+    const field = () => tree.root.findByProps({ testID: "chat-input-field" });
+    act(() => field().props["onChangeText"]("hello"));
+    act(() => {
+      field().props["onSubmitEditing"]();
+      tree.root.findByProps({ testID: "chat-input-send" }).props["onPress"]();
+    });
+    expect(onSendMessage).toHaveBeenCalledTimes(1);
+    await act(async () => finish(false));
+    act(() => {
+      field().props["onSubmitEditing"]();
+    });
+    expect(onSendMessage).toHaveBeenCalledTimes(2);
+    await act(async () => finish(true));
+  });
+
+  it("announces busy immediately but waits 180 ms before showing progress", () => {
+    jest.useFakeTimers();
+    try {
+      const tree = renderChatInput({ isLoading: true });
+      const button = () => tree.root.findByProps({ testID: "chat-input-send" });
+      expect(button().props["accessibilityState"].busy).toBe(true);
+      const indicators = () =>
+        tree.root.findAllByProps({ testID: "chat-input-progress" });
+      act(() => {
+        jest.advanceTimersByTime(179);
+      });
+      expect(indicators()).toHaveLength(0);
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(indicators().length).toBeGreaterThan(0);
+      act(() =>
+        tree.update(
+          <ChatInput onSendMessage={jest.fn()} testID="chat-input" />,
+        ),
+      );
+      expect(indicators()).toHaveLength(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("sends one trimmed message and clears the input", () => {
     const onSendMessage = jest.fn(async () => true);
     const tree = renderChatInput({ onSendMessage });
 
     const sendBtn = () => tree.root.findByProps({ testID: "chat-input-send" });
-    // Disc fill lives on the Animated.View wrapper; the pressable exposes state.
-    expect(sendBtn().props["accessibilityState"]).toEqual({ disabled: true });
+    // The visual disc scales inside the stationary press target.
+    expect(sendBtn().props["accessibilityState"]).toEqual({
+      busy: false,
+      disabled: true,
+    });
 
     act(() => {
       tree.root
@@ -110,7 +164,16 @@ describe("ChatInput behavior", () => {
         .props["onChangeText"]("  hello dns  ");
     });
 
-    expect(sendBtn().props["accessibilityState"]).toEqual({ disabled: false });
+    expect(sendBtn().props["accessibilityState"]).toEqual({
+      busy: false,
+      disabled: false,
+    });
+    const target = sendBtn().props["style"];
+    expect(sendBtn().props["children"].props.style).toMatchObject({
+      width: target.width,
+      height: target.height,
+      backgroundColor: "#007aff",
+    });
 
     act(() => {
       sendBtn().props["onPress"]();
@@ -327,6 +390,7 @@ describe("ChatInput behavior", () => {
     });
 
     expect(onSendMessage).not.toHaveBeenCalled();
+    act(() => tree.unmount());
   });
 
   it("shows the counter after the documented threshold and announces only milestone remaining counts", () => {

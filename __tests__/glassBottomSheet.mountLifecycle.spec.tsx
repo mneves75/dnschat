@@ -128,6 +128,17 @@ describe("GlassBottomSheet mount lifecycle", () => {
     act(() => tree.update(sheet(false)));
     expect(countModals(tree)).toBe(1);
 
+    const panel = tree.root.findByProps({ testID: "sheet-panel" });
+    expect(panel.props["pointerEvents"]).toBe("none");
+    expect(panel.props["accessibilityElementsHidden"]).toBe(true);
+    expect(panel.props["importantForAccessibility"]).toBe(
+      "no-hide-descendants",
+    );
+    expect(
+      tree.root
+        .findByProps({ testID: "sheet-backdrop" })
+        .props["onStartShouldSetResponder"](),
+    ).toBe(false);
     finishAnimations();
     expect(countModals(tree)).toBe(0);
   });

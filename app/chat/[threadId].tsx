@@ -1,5 +1,11 @@
 import React from "react";
-import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
+import {
+  Link,
+  Stack,
+  useIsFocused,
+  useLocalSearchParams,
+  useRouter,
+} from "expo-router";
 import { Chat } from "../../src/navigation/screens/Chat";
 import { EmptyState } from "../../src/components/EmptyState";
 import { Form } from "../../src/components/glass/GlassForm";
@@ -22,6 +28,7 @@ export default function ChatRoute() {
     threadId?: string | string[];
   }>();
   const { replace } = useRouter();
+  const focused = useIsFocused();
   const { t } = useTranslation();
   const { locale } = useSettings();
   const {
@@ -94,7 +101,7 @@ export default function ChatRoute() {
 
   // Effect: resolve the route thread id into a chat or create one and redirect.
   React.useEffect(() => {
-    if (isLoading || isResolving || isRouteHydrating) {
+    if (!focused || isLoading || isResolving || isRouteHydrating) {
       return;
     }
 
@@ -152,6 +159,7 @@ export default function ChatRoute() {
   }, [
     chats,
     createChat,
+    focused,
     currentChat,
     hasAttemptedRouteLoad,
     isLoading,

@@ -171,7 +171,7 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
   const { height: screenHeight, fontScale } = useWindowDimensions();
   const { isPresented, progress } = useSheetPresentation(visible);
 
-  if (!isPresented) {
+  if (!isPresented || (Platform.OS === "web" && !visible)) {
     return null;
   }
 
@@ -191,15 +191,16 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
       transparent
       animationType="none"
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={visible ? onClose : undefined}
       accessibilityViewIsModal
     >
       {/* A touchable would be focusable on the web, and the Modal moves focus to
           the first element that accepts it. */}
       <Animated.View
         testID="sheet-backdrop"
-        onStartShouldSetResponder={() => true}
-        onResponderRelease={onClose}
+        pointerEvents={visible ? "auto" : "none"}
+        onStartShouldSetResponder={() => visible}
+        onResponderRelease={visible ? onClose : undefined}
         style={[
           styles.backdrop,
           { opacity: progress, backgroundColor: colors.backdrop },
@@ -210,6 +211,11 @@ export const GlassBottomSheet: React.FC<GlassBottomSheetProps> = ({
       />
 
       <Animated.View
+        testID="sheet-panel"
+        pointerEvents={visible ? "auto" : "none"}
+        accessibilityElementsHidden={!visible}
+        importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
+        onAccessibilityEscape={visible ? onClose : undefined}
         style={[
           styles.sheetContainer,
           {

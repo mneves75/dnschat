@@ -158,6 +158,27 @@ describe("Toast reduce-motion and bounded-content behavior", () => {
     });
   });
 
+  it("ignores repeated activation while the retry toast slides out", () => {
+    const onAction = jest.fn();
+    const rendered = render(
+      props({ variant: "error", actionLabel: "Retry", onAction }),
+    );
+    const retry = rendered.root.find(
+      (node) =>
+        isHost(node, "Pressable") &&
+        node.props["accessibilityLabel"] === "Retry",
+    ).props["onPress"];
+    act(() => {
+      retry();
+      retry();
+    });
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(
+      rendered.root.findByProps({ testID: "toast", pointerEvents: "none" })
+        .props["accessibilityElementsHidden"],
+    ).toBe(true);
+  });
+
   it("springs in and notifies dismissal only after the exit spring finishes when motion is not reduced", () => {
     const onDismiss = jest.fn();
     const rendered = render(props({ onDismiss, position: "bottom" }));
@@ -209,6 +230,21 @@ describe("Toast reduce-motion and bounded-content behavior", () => {
     // Latest spring finishes: MUST call onDismiss once on JS thread without
     // relying on a ref captured by the worklet closure.
     act(() => latestCallback(true));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes an expired toast inert before its exit spring finishes", () => {
+    const onDismiss = jest.fn();
+    const rendered = render(
+      props({ variant: "info", duration: 1000, onDismiss }),
+    );
+    act(() => jest.advanceTimersByTime(1000));
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(
+      rendered.root.findByProps({ testID: "toast", pointerEvents: "none" })
+        .props["accessibilityElementsHidden"],
+    ).toBe(true);
+    act(() => mockSpringCallbacks[0]!(true));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 

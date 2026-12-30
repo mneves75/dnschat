@@ -14,6 +14,7 @@ module.exports = {
   Slot: ({ children }) => React.createElement(React.Fragment, null, children),
   Redirect: () => React.createElement(React.Fragment, null),
   Link: ({ children }) => React.createElement(React.Fragment, null, children),
+  useIsFocused: () => true,
   useRouter: () => ({
     push: jest.fn(),
     replace: jest.fn(),

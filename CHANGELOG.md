@@ -6,6 +6,17 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
+## [5.0.2-beta1] - 2026-12-29
+
+Build `97` -> `98`. Local verification candidate.
+
+### Changed
+
+- Prevent rapid taps from opening competing conversation routes.
+- Keep mobile press targets stationary, delay progress on fast sends and chat
+  creation, and prevent duplicate sends and retry taps during dismissal.
+- Hide closing sheets and notifications from touch and accessibility navigation.
+
 ### Security
 
 - Raised the `node-forge` floor to 1.5.0 for the Expo CLI and its certificate

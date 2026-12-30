@@ -17,11 +17,18 @@
  */
 
 import React from "react";
-import { StyleSheet, Text, View, Platform } from "react-native";
+import { useDelayedProgress } from "../../ui/hooks/useDelayedProgress";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  View,
+  Platform,
+} from "react-native";
 import type { AccessibilityActionEvent } from "react-native";
 import Animated from "react-native-reanimated";
 import type { SharedValue } from "react-native-reanimated";
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import { useChat } from "../../context/ChatContext";
 import { Form } from "../../components/glass/GlassForm";
 import {
@@ -263,7 +270,14 @@ const GlassChatItem: React.FC<ChatItemProps> = ({
   );
 };
 
-function NewConversationSection({ onPress }: { onPress: () => void }) {
+function NewConversationSection({
+  onPress,
+  busy,
+}: {
+  onPress: () => void;
+  busy: boolean;
+}) {
+  const showProgress = useDelayedProgress(busy);
   const { t } = useTranslation();
   const palette = useImessagePalette();
   const typography = useTypography();
@@ -325,6 +339,8 @@ function NewConversationSection({ onPress }: { onPress: () => void }) {
       <View style={styles.primaryComposeButton}>
         <PressableRipple
           testID="chat-list-new-chat"
+          disabled={busy}
+          accessibilityState={{ busy, disabled: busy }}
           variant="primary"
           onPress={onPress}
           accessibilityRole="button"
@@ -339,7 +355,20 @@ function NewConversationSection({ onPress }: { onPress: () => void }) {
               { backgroundColor: palette.userBubble },
             ]}
           >
-            <PlusIcon size={18} color={palette.textOnChroma} />
+            <View
+              style={{
+                width: 18,
+                height: 18,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              {showProgress ? (
+                <ActivityIndicator size="small" color={palette.textOnChroma} />
+              ) : (
+                <PlusIcon size={18} color={palette.textOnChroma} />
+              )}
+            </View>
             <Text
               style={[
                 styles.primaryComposeLabel,
@@ -480,9 +509,14 @@ export function GlassChatList() {
   );
   const visibleError = error && error !== dismissedError ? error : null;
 
-  // Guards against a double-fired "New chat" (the toolbar button and the empty
-  // state both call handleNewChat). A ref, not state: it never affects render.
-  const isCreatingChatRef = React.useRef(false);
+  // A fast local write can finish before the stack takes focus. Hold the
+  // navigation lock across that gap, including taps on existing rows.
+  const focused = useIsFocused();
+  const [creating, setCreating] = React.useState(false);
+  const opening = React.useRef(false);
+  React.useEffect(() => {
+    if (!focused && !creating) opening.current = false;
+  }, [focused, creating]);
 
   const handleDismissError = () => {
     setDismissedError(error);
@@ -493,10 +527,11 @@ export function GlassChatList() {
   const showSkeleton = isLoading && !refreshing && chats.length === 0;
 
   const handleNewChat = async () => {
-    if (isCreatingChatRef.current) {
+    if (!focused || opening.current) {
       return;
     }
-    isCreatingChatRef.current = true;
+    opening.current = true;
+    setCreating(true);
     // Re-arm the toast so a recurring identical error re-notifies after dismissal.
     setDismissedError(null);
     try {
@@ -515,12 +550,15 @@ export function GlassChatList() {
       // createChat already sets the context error, which surfaces through the
       // dismissable toast (visibleError). Swallow the rethrow here so it does
       // not become an unhandled rejection.
+      opening.current = false;
       devWarn("[GlassChatList] Failed to create chat", err);
     }
-    isCreatingChatRef.current = false;
+    setCreating(false);
   };
 
   const handleChatPress = (chat: Chat) => {
+    if (!focused || opening.current) return;
+    opening.current = true;
     setCurrentChat(chat);
     push({
       pathname: "/chat/[threadId]",
@@ -575,7 +613,7 @@ export function GlassChatList() {
         onRefresh={handleRefresh}
       >
         <Animated.View style={animatedStyle}>
-          <NewConversationSection onPress={handleNewChat} />
+          <NewConversationSection onPress={handleNewChat} busy={creating} />
           <RecentChatsSection
             chats={[...chats].sort((a, b) =>
               compareDesc(a.updatedAt, b.updatedAt),

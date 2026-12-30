@@ -193,6 +193,11 @@ export function Toast({
   const translateY = useSharedValue(hiddenTranslateY);
   const opacity = useSharedValue(0);
   const [isMounted, setIsMounted] = useState(visible);
+  const [closingMessage, setClosingMessage] = useState<string | null>(null);
+  const interactive = visible && closingMessage !== message;
+  if (closingMessage !== null && (!visible || closingMessage !== message)) {
+    setClosingMessage(null);
+  }
   const visibleRef = useRef(visible);
   const hideSeqRef = useRef(0);
 
@@ -247,6 +252,8 @@ export function Toast({
   };
 
   const handleDismiss = () => {
+    if (!visibleRef.current) return;
+    setClosingMessage(message);
     hideToast(true);
     HapticFeedback.light();
   };
@@ -292,6 +299,7 @@ export function Toast({
   // Effect: animate toast visibility and manage the auto-dismiss timer.
   useEffect(() => {
     if (visible) {
+      if (!interactive) return undefined;
       visibleRef.current = true;
       hideSeqRef.current += 1;
       // Trigger haptic feedback
@@ -332,6 +340,7 @@ export function Toast({
     return undefined;
   }, [
     visible,
+    interactive,
     title,
     message,
     variant,
@@ -346,9 +355,12 @@ export function Toast({
 
   // Handle action
   const handleAction = () => {
+    if (!visibleRef.current) return;
+    visibleRef.current = false;
+    setClosingMessage(message);
     HapticFeedback.medium();
     onAction?.();
-    handleDismiss();
+    hideToast(true);
   };
 
   // Animated style
@@ -357,7 +369,7 @@ export function Toast({
     opacity: opacity.get(),
   }));
 
-  if (!isMounted) {
+  if (!isMounted || (Platform.OS === "web" && !interactive)) {
     return null;
   }
 
@@ -369,6 +381,9 @@ export function Toast({
         animatedStyle,
       ]}
       testID={testID}
+      pointerEvents={interactive ? "auto" : "none"}
+      accessibilityElementsHidden={!interactive}
+      importantForAccessibility={interactive ? "auto" : "no-hide-descendants"}
     >
       <View
         style={[

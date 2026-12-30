@@ -26,6 +26,7 @@ jest.mock("../src/ui/hooks/useScreenEntrance", () => ({
   useScreenEntrance: () => ({ animatedStyle: {} }),
 }));
 jest.mock("../src/ui/hooks/useStaggeredList", () => ({
+  AnimatedListItem: () => null,
   useStaggeredListValues: () => ({ opacities: [], translates: [] }),
 }));
 jest.mock("../src/components/glass/GlassBottomSheet", () => ({
@@ -43,9 +44,40 @@ jest.mock("../src/components/skeletons/ChatListSkeleton", () => ({
 jest.mock("../src/components/EmptyState", () => ({ EmptyState: () => null }));
 
 describe("new chat", () => {
+  it("ignores a second tap after storage resolves but before navigation takes focus", async () => {
+    const create = jest.mocked(StorageService.createChat);
+    create.mockClear().mockResolvedValue({
+      id: "synthetic",
+      title: "Test",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      messages: [],
+    });
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = createWithSuppressedWarnings(
+        <ChatProvider>
+          <GlassChatList />
+        </ChatProvider>,
+      );
+    });
+    const tap = () =>
+      renderer.root
+        .findByProps({ testID: "chat-list-new-chat" })
+        .props["onPress"]();
+    await act(async () => {
+      await tap();
+    });
+    await act(async () => {
+      await tap();
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+    act(() => renderer.unmount());
+  });
+
   it("creates one chat for a double tap and stays usable after a failure", async () => {
     const createChat = jest.mocked(StorageService.createChat);
-    createChat.mockRejectedValue(new Error("storage down"));
+    createChat.mockClear().mockRejectedValue(new Error("storage down"));
     let renderer: ReactTestRenderer;
     await act(async () => {
       renderer = createWithSuppressedWarnings(
