@@ -46,10 +46,11 @@ overrides:
   'css-select>domutils': '^4.0.3'
   cross-spawn: '^7.1.1'
   fast-uri: '^3.1.9'
-  'glob@^13': '^14.0.6'
-  'glob@^14': '^14.0.6'
-  # Dev-only (Jest coverage). glob@10 has no patched 10.x release.
-  'test-exclude>glob': '^14.0.6'
+  # Dev-only (Jest). GHSA-ph72-6qx5-m2gq and GHSA-w4g8-mp59-hhc3 are fixed only in
+  # 15.0.14. Jest uses the synchronous API, which 15 keeps with its CommonJS build.
+  'glob@^13': '^15.0.14'
+  'glob@^14': '^15.0.14'
+  'test-exclude>glob': '^15.0.14'
   handlebars: '^4.7.10'
   js-yaml: '^5.4.1'
   markdown-it: '^14.3.3'

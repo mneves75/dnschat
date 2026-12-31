@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   parseMultiPartTXTResponse,
   sanitizeLLMResponseText,
@@ -43,12 +43,18 @@ const SEEDED_UNSAFE_CHAR = fc.constantFrom(
 );
 
 describe("property: txtResponse, sanitizer, server validation, and settings migration", () => {
-  it("sanitizeLLMResponseText is idempotent and strips unsafe controls, bidi marks, and stray tags", () => {
+  it("sanitizeLLMResponseText is idempotent and strips unsafe controls, bidi marks, and stray tags", async () => {
     const unicodeWithUnsafe = fc
-      .array(fc.oneof(fc.fullUnicode(), SEEDED_UNSAFE_CHAR), { maxLength: 60 })
+      .array(
+        fc.oneof(
+          fc.string({ unit: "binary", minLength: 1, maxLength: 1 }),
+          SEEDED_UNSAFE_CHAR,
+        ),
+        { maxLength: 60 },
+      )
       .map((chars) => chars.join(""));
 
-    fc.assert(
+    await fc.assert(
       fc.property(unicodeWithUnsafe, (input) => {
         const once = sanitizeLLMResponseText(input);
         const twice = sanitizeLLMResponseText(once);
@@ -67,8 +73,8 @@ describe("property: txtResponse, sanitizer, server validation, and settings migr
     );
   });
 
-  it("parseMultiPartTXTResponse handles shuffled multipart sets including Unicode whitespace prefixes", () => {
-    fc.assert(
+  it("parseMultiPartTXTResponse handles shuffled multipart sets including Unicode whitespace prefixes", async () => {
+    await fc.assert(
       fc.property(
         fc
           .array(fc.stringMatching(/^[A-Za-z0-9 ]{1,12}$/), {
@@ -91,8 +97,8 @@ describe("property: txtResponse, sanitizer, server validation, and settings migr
     );
   });
 
-  it("parseMultiPartTXTResponse rejects out-of-range part indices and zero totals", () => {
-    fc.assert(
+  it("parseMultiPartTXTResponse rejects out-of-range part indices and zero totals", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 10 }),
         fc.oneof(fc.constant(0), fc.integer({ min: 11, max: 9999 })),
@@ -112,12 +118,12 @@ describe("property: txtResponse, sanitizer, server validation, and settings migr
     );
   });
 
-  it("sanitizeDNSMessageReference always outputs an empty string, a valid RFC 1035 label, or throws a limit error", () => {
+  it("sanitizeDNSMessageReference always outputs an empty string, a valid RFC 1035 label, or throws a limit error", async () => {
     expect(sanitizeDNSMessageReference("Água São Paulo")).toBe(
       "agua-sao-paulo",
     );
-    fc.assert(
-      fc.property(fc.fullUnicodeString({ maxLength: 140 }), (prompt) => {
+    await fc.assert(
+      fc.property(fc.string({ unit: "binary", maxLength: 140 }), (prompt) => {
         let valid = false;
         try {
           const label = sanitizeDNSMessageReference(prompt);
@@ -140,11 +146,11 @@ describe("property: txtResponse, sanitizer, server validation, and settings migr
     );
   });
 
-  it("validateDNSServer accepts allowlisted forms and rejects every server outside the allowlist", () => {
+  it("validateDNSServer accepts allowlisted forms and rejects every server outside the allowlist", async () => {
     expect(validateDNSServer("llm.pieter.com.")).toBe("llm.pieter.com");
     expect(validateDNSServer("CH.AT")).toBe("ch.at");
-    fc.assert(
-      fc.property(fc.fullUnicodeString({ maxLength: 80 }), (candidate) => {
+    await fc.assert(
+      fc.property(fc.string({ unit: "binary", maxLength: 80 }), (candidate) => {
         const normalized = candidate.trim().toLowerCase().replace(/\.+$/g, "");
         let valid = false;
         if (ALLOWED_SERVERS.has(normalized)) {
@@ -162,8 +168,8 @@ describe("property: txtResponse, sanitizer, server validation, and settings migr
     );
   });
 
-  it("migrateSettings always normalizes arbitrary input into valid settings bounds", () => {
-    fc.assert(
+  it("migrateSettings always normalizes arbitrary input into valid settings bounds", async () => {
+    await fc.assert(
       fc.property(fc.anything(), (raw) => {
         const migrated = migrateSettings(raw);
         expect(VALID_FONT_SIZES.has(migrated.accessibility.fontSize)).toBe(

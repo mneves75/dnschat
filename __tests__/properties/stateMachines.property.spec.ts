@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   classifyNativeQueryError,
   createInitialDnsQueryState,
@@ -47,7 +47,7 @@ import {
 // - transitionComposerEcho (9)
 
 describe("property: explicit state machine safety invariants", () => {
-  it("DnsQueryLifecycle preserves no-stale-success, socket hygiene, budget cap, and log parity", () => {
+  it("DnsQueryLifecycle preserves no-stale-success, socket hygiene, budget cap, and log parity", async () => {
     const limits = { maxAttempts: 2, maxBudgetUnits: 4 };
     const eventArb: fc.Arbitrary<DnsQueryEvent> = fc.constantFrom(
       { type: "Start" },
@@ -58,7 +58,7 @@ describe("property: explicit state machine safety invariants", () => {
       { type: "AppBackground" },
       { type: "AppForeground" },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(eventArb, { maxLength: 40 }), (events) => {
         let s = createInitialDnsQueryState();
         let ok = true;
@@ -85,7 +85,7 @@ describe("property: explicit state machine safety invariants", () => {
     );
   });
 
-  it("StorageCacheQueue never resurrects deleted backup or lags warm cache behind disk", () => {
+  it("StorageCacheQueue never resurrects deleted backup or lags warm cache behind disk", async () => {
     const eventArb: fc.Arbitrary<StorageQueueEvent> = fc.constantFrom(
       { type: "BeginMutation" },
       { type: "CommitMutation" },
@@ -96,7 +96,7 @@ describe("property: explicit state machine safety invariants", () => {
       { type: "FinishQuarantineBackup" },
       { type: "FinishLoadRead" },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(eventArb, { maxLength: 40 }), (events) => {
         let s = createInitialStorageQueueState();
         let ok = true;
@@ -115,7 +115,7 @@ describe("property: explicit state machine safety invariants", () => {
     );
   });
 
-  it("DnsLogLifecycle keeps sensitiveKeys equal to activeQueries and clears pending filters once loaded", () => {
+  it("DnsLogLifecycle keeps sensitiveKeys equal to activeQueries and clears pending filters once loaded", async () => {
     const chatIdArb = fc.constantFrom("c1", "c2");
     const eventArb: fc.Arbitrary<DnsLogStoreEvent> = fc.oneof(
       fc.constant({ type: "LoadStore" as const }),
@@ -130,7 +130,7 @@ describe("property: explicit state machine safety invariants", () => {
       fc.constant({ type: "ClearFail" as const }),
       fc.constant({ type: "ResetClearFlag" as const }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(eventArb, { maxLength: 40 }), (events) => {
         let s = createInitialDnsLogStoreState(["c1", "c2"]);
         let ok = true;
@@ -151,7 +151,7 @@ describe("property: explicit state machine safety invariants", () => {
     );
   });
 
-  it("ChatSessionLifecycle keeps selectedChat valid and avoids resurrecting deleted chats", () => {
+  it("ChatSessionLifecycle keeps selectedChat valid and avoids resurrecting deleted chats", async () => {
     const chatIdArb = fc.constantFrom("c1", "c2");
     const eventArb: fc.Arbitrary<ChatSessionEvent> = fc.oneof(
       fc.constant({ type: "BeginLoad" as const }),
@@ -163,7 +163,7 @@ describe("property: explicit state machine safety invariants", () => {
       fc.constant({ type: "SendSucceed" as const }),
       fc.constant({ type: "SendFailDns" as const }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(eventArb, { maxLength: 40 }), (events) => {
         let s = createInitialChatSessionState(["c1"]);
         let ok = true;
@@ -186,7 +186,7 @@ describe("property: explicit state machine safety invariants", () => {
     ).toBe("b");
   });
 
-  it("NativeBridge, Onboarding, and ComposerEcho uphold their invariants", () => {
+  it("NativeBridge, Onboarding, and ComposerEcho uphold their invariants", async () => {
     const bridgeArb: fc.Arbitrary<NativeBridgeEvent> = fc.constantFrom(
       { type: "StartProbe" },
       { type: "ProbeSanitizerTransientFail" },
@@ -207,7 +207,7 @@ describe("property: explicit state machine safety invariants", () => {
       { type: "ChangeTextMatch" },
       { type: "ChangeTextDistinct" },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(bridgeArb, { maxLength: 30 }),
         fc.array(onbArb, { maxLength: 30 }),

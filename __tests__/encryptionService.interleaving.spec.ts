@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import * as aes from "@noble/ciphers/aes.js";
 import * as hashUtils from "@noble/hashes/utils.js";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import type * as SecureStore from "expo-secure-store";
 import type AsyncStorage from "@react-native-async-storage/async-storage";
 import {
@@ -360,7 +360,7 @@ const hasEverystate =
   it("match the model under random timing, with either entry answering first", async () => {
     const runs = new Set<string>();
     const answeredFirst = new Set<string>();
-    for (const run of fc.sample(anyRun, 60)) {
+    for (const run of await fc.sample(anyRun, { numRuns: 60 })) {
       const device = new Device(run.delays, run.failAt, run.killAt);
       await runDevice(run.from, run.callers, run.stagger, device);
       runs.add(serialize(device.trace));

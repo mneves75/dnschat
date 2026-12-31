@@ -75,8 +75,8 @@ the installed dependency controls; the audit reports zero advisories. The
 signed iOS Release build also passes. Runtime and distribution proof remain
 separate requirements; dependency checks do not establish hardware behavior.
 
-Apple released 5.0.1 (97) on 2026-12-29. Its archive has no source maps
-and no ATS local-network exception. The 5.0.2 (98) interaction changes keep
+Apple released 5.0.1 (97) on 2026-12-29 and 5.0.2 (98) on 2026-12-31. Neither
+archive has source maps or an ATS local-network exception. The 5.0.2 (98) interaction changes keep
 the resolver, storage, privacy manifest and third-party disclosure unchanged.
 The local DNS harness verified a synthetic response on loopback.
 

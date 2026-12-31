@@ -31,7 +31,7 @@ DNS TXT queries (default DNS server: `llm.pieter.com`). The app includes:
 
 ## Tech stack
 
-- App version: `5.0.2` (build `98`). The Brazilian and US storefronts showed `5.0.1` on December 29, 2026. Distribution status is in the [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md) and the December 2026 audit in [AUDIT-REPORT-2026-12.md](docs/technical/AUDIT-REPORT-2026-12.md).
+- App version: `5.0.2` (build `98`). Live on the App Store in Brazil and the US since December 31, 2026. Distribution status is in the [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md) and the December 2026 audit in [AUDIT-REPORT-2026-12.md](docs/technical/AUDIT-REPORT-2026-12.md).
 - Expo workflow: Expo Router + EAS-compatible native config
 - Expo SDK: `58.1.x`
 - React: `19.3.0`
@@ -245,8 +245,8 @@ Earlier releases hold the fuller end-to-end record; see the
 Release builds use `xcodebuild archive`, `-exportArchive`, and
 `asc publish testflight`. The [TestFlight runbook](docs/App_store/Apple_App_Store/TESTFLIGHT.md)
 records the latest uploaded binary separately from source and simulator proof.
-Apple released `5.0.1` (97) on 2026-12-29. Build 98 of 5.0.2 entered internal
-TestFlight testing on 2026-12-30. The [App Store notes](docs/App_store/Apple_App_Store/AppStoreConnect.md)
+Apple released `5.0.2` (98) on 2026-12-31, after internal TestFlight testing
+on 2026-12-30. The [App Store notes](docs/App_store/Apple_App_Store/AppStoreConnect.md)
 record the updated age answers and App Privacy verification. No hardware
 performance improvement is claimed.
 

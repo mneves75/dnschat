@@ -107,7 +107,7 @@
     "@types/react-test-renderer": "^19.3.0",
     "babel-plugin-transform-remove-console": "^6.9.4",
     "expo-doctor": "1.21.9",
-    "fast-check": "^3.23.2",
+    "fast-check": "^5.0.1",
     "jest": "^30.5.2",
     "oxfmt": "~0.84.0",
     "oxlint": "~1.99.0",

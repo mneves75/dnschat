@@ -1,5 +1,5 @@
 import { Buffer } from "buffer";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   decodeDnsPacket,
   encodeTxtDnsQuery,
@@ -27,8 +27,8 @@ const validFqdnArb = fc
   .filter((fqdn) => fqdn.length <= 200);
 
 describe("property: dnsWire (encodeTxtDnsQuery, validateWireNames, validateDecodedDnsResponseForTxt)", () => {
-  it("round-trips valid ASCII hostnames and transaction IDs through encode + decode", () => {
-    fc.assert(
+  it("round-trips valid ASCII hostnames and transaction IDs through encode + decode", async () => {
+    await fc.assert(
       fc.property(
         validFqdnArb,
         fc.integer({ min: 0, max: 0xffff }),
@@ -46,8 +46,8 @@ describe("property: dnsWire (encodeTxtDnsQuery, validateWireNames, validateDecod
     );
   });
 
-  it("rejects empty names, leading/trailing/double dots, and non-ASCII bytes in encodeTxtDnsQuery", () => {
-    fc.assert(
+  it("rejects empty names, leading/trailing/double dots, and non-ASCII bytes in encodeTxtDnsQuery", async () => {
+    await fc.assert(
       fc.property(
         fc.oneof(
           fc.constant(""),
@@ -67,8 +67,8 @@ describe("property: dnsWire (encodeTxtDnsQuery, validateWireNames, validateDecod
     );
   });
 
-  it("rejects compression pointers targeting the 12-byte DNS header (0..11)", () => {
-    fc.assert(
+  it("rejects compression pointers targeting the 12-byte DNS header (0..11)", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 11 }), (headerTarget) => {
         const query = Buffer.from(encodeTxtDnsQuery("ok.llm.pieter.com", 42));
         query.writeUInt16BE(0x8100, 2);
@@ -98,8 +98,8 @@ describe("property: dnsWire (encodeTxtDnsQuery, validateWireNames, validateDecod
     );
   });
 
-  it("rejects forward or self-referencing compression pointers", () => {
-    fc.assert(
+  it("rejects forward or self-referencing compression pointers", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 20 }), (delta) => {
         const query = Buffer.from(encodeTxtDnsQuery("ok.llm.pieter.com", 42));
         query.writeUInt16BE(0x8100, 2);
@@ -131,8 +131,8 @@ describe("property: dnsWire (encodeTxtDnsQuery, validateWireNames, validateDecod
     );
   });
 
-  it("rejects mismatched TXID, missing QR, TC=1, or non-NOERROR rcode", () => {
-    fc.assert(
+  it("rejects mismatched TXID, missing QR, TC=1, or non-NOERROR rcode", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 0xffff }),
         fc.integer({ min: 0, max: 0xffff }),
@@ -187,8 +187,8 @@ describe("property: dnsWire (encodeTxtDnsQuery, validateWireNames, validateDecod
     );
   });
 
-  it("extracts matching TXT records while ignoring unrelated owners", () => {
-    fc.assert(
+  it("extracts matching TXT records while ignoring unrelated owners", async () => {
+    await fc.assert(
       fc.property(
         fc.stringMatching(/^[a-z0-9 ]{1,20}$/),
         fc.stringMatching(/^[a-z0-9 ]{1,20}$/),
