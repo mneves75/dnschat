@@ -6,9 +6,20 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ## [Unreleased]
 
-## [5.0.2-beta1] - 2026-12-30
+### Changed
 
-Build 98 is active on internal TestFlight. Both strict validations passed.
+- Updated the CodeQL workflow actions to v4.39.7.
+- Moved the property tests to `fast-check` 5. Its `assert` returns a promise, so
+  every property is now awaited; an unawaited one passes without being checked.
+
+### Security
+
+- Raised the Jest-only `glob` floor to 15.0.14 for GHSA-ph72-6qx5-m2gq and
+  GHSA-w4g8-mp59-hhc3. The app does not ship it.
+
+## [5.0.2] - 2026-12-31
+
+Build 98, released on the App Store. Both strict validations passed.
 
 Build `97` -> `98`. Interactions verified on the iOS Release simulator.
 Signed installation and launch verified on a physical iPhone.

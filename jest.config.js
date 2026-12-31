@@ -9,7 +9,18 @@ module.exports = {
       "ts-jest",
       { tsconfig: "<rootDir>/tsconfig.test.json" },
     ],
+    // fast-check 5 ships only ES modules, which Jest cannot require as-is.
+    "/node_modules/(fast-check|pure-rand)/.+\\.js$": [
+      "ts-jest",
+      {
+        tsconfig: { allowJs: true, isolatedModules: true, module: "commonjs" },
+      },
+    ],
   },
+  transformIgnorePatterns: [
+    "/node_modules/(?!(\\.pnpm|fast-check|pure-rand)/)",
+    "/node_modules/\\.pnpm/(?!(fast-check|pure-rand)@)",
+  ],
   moduleNameMapper: {
     "^react-native$": "<rootDir>/__tests__/mocks/react-native.js",
     "^react-native-reanimated$":

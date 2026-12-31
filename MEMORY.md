@@ -11,6 +11,11 @@ Machine-independent inspector result: `memory/project-environment.json`.
 
 ## Active Work
 
+- **2026-12-31:** 5.0.2 (98) is live in Brazil and the US, tagged `v5.0.2` at
+  `2b30870`. Open Dependabot PRs #263, #266, #268, #269, #270 and #274 are
+  blocked: Expo SDK 58 pins the current versions, and `ts-jest` 29.4.16 accepts
+  only TypeScript below 7. See [the journal](memory/2026-12-31.md).
+
 - **2026-12-30:** 5.0.2 (98) from `6485777` is valid and active on internal
   TestFlight. Both strict validations passed. Authenticated App Privacy matched
   the signed manifest. See [the journal](memory/2026-12-30.md).

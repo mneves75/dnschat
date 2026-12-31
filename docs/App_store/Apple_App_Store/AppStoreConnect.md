@@ -2,14 +2,16 @@
 
 ## Release state
 
-- **Draft:** 5.0.2 (98) reached `PREPARE_FOR_SUBMISSION` on 2026-12-30.
-  Build 98 is attached with `AFTER_APPROVAL`. Both locales retain the
+- **Production:** `5.0.2` build `98`, released on `2026-12-31`. App Store Connect
+  reports `READY_FOR_SALE`, and the Brazilian and US listings serve it. Tag `v5.0.2`.
+- **5.0.2 submission:** build 98 was submitted on 2026-12-30 with
+  `AFTER_APPROVAL`. Both locales retain the
   third-party disclosure and have updated release notes. The age answers
   were checked. Strict validation with URL checks returned zero errors and
   warnings. Authenticated App Privacy confirmed publication of Other User Content
   for app functionality only, unlinked and without tracking, matching build 98.
 
-- **Production:** `5.0.1` build `97`, released on `2026-12-29`. Verified in Brazil and the US.
+- **Previous production:** `5.0.1` build `97`, released on `2026-12-29`. Verified in Brazil and the US.
 - **Prior submission:** `5.0.1` build `97` reached `WAITING_FOR_REVIEW` on
   `2026-12-28` (São Paulo time). See [TESTFLIGHT.md](TESTFLIGHT.md).
 - **App Privacy:** App Store Connect confirmed publication of "Other User Content"
@@ -184,7 +186,7 @@ Validated screenshot sets currently available in App Store Connect:
 - **Bundle ID**: `<BUNDLE_ID>`
 - **Repository target**: `5.0.2` build `98` (from `package.json` via `sync-versions`)
 - **Latest validated TestFlight artifact**: see [the distribution record](TESTFLIGHT.md#release-state)
-- **Latest production App Store release**: `5.0.1` (verified `2026-12-29`)
+- **Latest production App Store release**: `5.0.2` (verified `2026-12-31`)
 - **App Store Connect internal IDs**: intentionally omitted from public docs; keep exact IDs in private release notes.
 - **Minimum iOS Version**: 16.4
 - **Device Support**: iPhone, iPad
@@ -348,6 +350,7 @@ No user account is required. The app does not require app-owned backend infrastr
 - [x] Verify the published App Privacy declaration in an authenticated web session
 - [ ] Build `88` physical-device runtime verification
 - [x] Submit 5.0.1 (97) for App Store Review
+- [x] Submit 5.0.2 (98) and confirm both storefronts serve it
 - [ ] Final testing on TestFlight
 - [ ] Review guidelines compliance check
 - [ ] Monitor review status

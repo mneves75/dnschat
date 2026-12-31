@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   encryptString,
   decryptString,
@@ -28,7 +28,7 @@ describe("property: encryption roundtrip/tamper rejection and DNS log redaction"
   it("round-trips arbitrary UTF-8 strings through AES-GCM and rejects tampered ciphertext", async () => {
     await fc.assert(
       fc.asyncProperty(
-        fc.fullUnicodeString({ maxLength: 200 }),
+        fc.string({ unit: "binary", maxLength: 200 }),
         async (plaintext) => {
           const encrypted = await encryptString(plaintext);
           expect(encrypted.startsWith("enc:v1:")).toBe(true);
@@ -46,11 +46,11 @@ describe("property: encryption roundtrip/tamper rejection and DNS log redaction"
     );
   });
 
-  it("redacts registered prompt secrets, known LLM zone queries, and multipart TXT fragments", () => {
+  it("redacts registered prompt secrets, known LLM zone queries, and multipart TXT fragments", async () => {
     const internals = DNSLogService as unknown as {
       sanitizeEntryText(queryId: string, value: string): string;
     };
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.stringMatching(/^[a-z0-9]{4,16}$/),
         fc.constantFrom("llm.pieter.com", "ch.at"),

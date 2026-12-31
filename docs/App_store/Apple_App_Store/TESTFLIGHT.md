@@ -10,7 +10,7 @@ To upload your DNSChat iOS app to TestFlight, you'll need to follow these steps:
   passed verification. No source maps or ATS local-network exception.
   Both locales have testing instructions. Strict validation returned zero
   errors and warnings for TestFlight and the App Store draft with URL checks.
-  Apple has build 98 attached to the draft with automatic release after approval.
+  Apple released this build on 2026-12-31.
   Authenticated App Privacy matched the signed manifest. Both publication
   flags were true and every declaration was representable.
 - **5.0.2 (98), 2026-12-29:** the development-signed Release build installed
@@ -60,9 +60,9 @@ To upload your DNSChat iOS app to TestFlight, you'll need to follow these steps:
   contains no source maps, and its Info.plist has no App Transport Security
   local-networking exception. It replaces `4.4.7` build `92`. Build `90`
   (`4.4.5`) was never uploaded.
-- **Latest production App Store release:** `5.0.1` build `97`, observed as
-  `READY_FOR_SALE` in App Store Connect and live in Brazil and the US on `2026-12-29`. TestFlight validation does not prove
-  production publication.
+- **Latest production App Store release:** `5.0.2` build `98`, observed as
+  `READY_FOR_SALE` in App Store Connect and live in Brazil and the US on
+  `2026-12-31`. TestFlight validation does not prove production publication.
 
 ## TestFlight upload process
 
