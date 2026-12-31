@@ -27,8 +27,8 @@
     "@types/jest": "^30.0.0",
     "dns-packet": "^5.6.1",
     "jest": "^30.5.2",
-    "ts-jest": "^29.4.15",
-    "typescript": "~6.0.3"
+    "ts-jest": "^29.4.16",
+    "typescript": "~7.1.2"
   },
   "peerDependencies": {
     "react": ">=18.0.0",
