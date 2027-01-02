@@ -346,6 +346,8 @@ describe("encryptionService hardware AES-256-GCM backends", () => {
         "authentication tag verification unavailable",
         "AES decryption failed: Invalid authentication tag length",
         "AES decryption failed: Invalid tag size: 128 bits",
+        "AES decryption failed: Tag mismatch detection unavailable",
+        "GHASH initialization failed",
       ]) {
         expoAes.aesDecryptAsync.mockRejectedValueOnce(new Error(message));
         expoAes.aesDecryptAsync.mockRejectedValueOnce(new Error(message));
@@ -370,7 +372,7 @@ describe("encryptionService hardware AES-256-GCM backends", () => {
         "existing-log-backup",
       );
       // Operational errors must NOT retry secondary key or fall back to @noble.
-      expect(expoAes.aesDecryptAsync).toHaveBeenCalledTimes(8);
+      expect(expoAes.aesDecryptAsync).toHaveBeenCalledTimes(12);
       expect(nobleGcmSpy).not.toHaveBeenCalled();
 
       // Once transient error clears, subsequent loads recover full history cleanly.
@@ -540,15 +542,20 @@ describe("encryptionService hardware AES-256-GCM backends", () => {
       await expect(service.decryptString(encrypted)).rejects.toBeInstanceOf(
         service.EncryptionPayloadCorruptionError,
       );
-      nobleGcmSpy.mockImplementationOnce(() => ({
-        encrypt: () => new Uint8Array(),
-        decrypt: () => {
-          throw new Error("Invalid tag size: 128 bits");
-        },
-      }));
-      await expect(service.decryptString(encrypted)).rejects.toBeInstanceOf(
-        service.EncryptionBackendUnavailableError,
-      );
+      for (const operationalMessage of [
+        "Invalid tag size: 128 bits",
+        "GHASH initialization failed",
+      ]) {
+        nobleGcmSpy.mockImplementationOnce(() => ({
+          encrypt: () => new Uint8Array(),
+          decrypt: () => {
+            throw new Error(operationalMessage);
+          },
+        }));
+        await expect(service.decryptString(encrypted)).rejects.toBeInstanceOf(
+          service.EncryptionBackendUnavailableError,
+        );
+      }
     } finally {
       Object.defineProperty(globalThis, "crypto", {
         configurable: true,
