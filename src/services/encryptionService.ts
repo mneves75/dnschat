@@ -192,10 +192,16 @@ export class EncryptionBackendUnavailableError extends Error {
   }
 }
 
+// Match only exact, verified AES-GCM authentication tag failure signatures from
+// real platform providers (iOS CryptoKit error 3 / authenticationFailure,
+// Android Conscrypt/JCA/BouncyCastle AEADBadTagException, @noble/ciphers
+// "aes-gcm: invalid tag", and Node crypto test harness). Never match parameter
+// or configuration errors such as "Invalid authentication tag length" or
+// "Invalid tag size: 128 bits".
 const CONFIRMED_EXPO_AUTH_FAILURE_RE =
-  /cryptokit\.?cryptokiterror\b[^0-9]*3\b|\bauthenticationfailure\b|\baeadbadtagexception\b|\bbad_decrypt\b|\btag mismatch\b|\bmac check in gcm failed\b|unable to authenticate data|\binvalid (?:auth(?:entication)? )?tag\b/i;
+  /cryptokit\.?cryptokiterror\b[^0-9]*3\b|\bauthenticationfailure\b|\baeadbadtagexception\b|\bbad_decrypt\b|\btag mismatch!?(?:$|\s)|\bmac check in gcm failed\b|unsupported state or unable to authenticate data/i;
 const CONFIRMED_NOBLE_AUTH_FAILURE_RE =
-  /\binvalid (?:auth(?:entication)? )?tag\b|\bghash\b|\btag mismatch\b|unable to authenticate data/i;
+  /^(?:aes-gcm:\s*)?invalid tag$|\bghash\b|unsupported state or unable to authenticate data/i;
 
 const isConfirmedAesGcmAuthFailure = (
   backendKind: AesGcmBackend["kind"],

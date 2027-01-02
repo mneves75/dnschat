@@ -342,20 +342,22 @@ describe("encryptionService hardware AES-256-GCM backends", () => {
         encryption.EncryptionBackendUnavailableError,
       );
 
-      expoAes.aesDecryptAsync.mockRejectedValueOnce(
-        new Error("authentication tag verification unavailable"),
-      );
-      expoAes.aesDecryptAsync.mockRejectedValueOnce(
-        new Error("authentication tag verification unavailable"),
-      );
-      await expect(StorageService.loadChats()).rejects.toBeInstanceOf(
-        encryption.EncryptionBackendUnavailableError,
-      );
-      await expect(DNSLogService.initialize()).rejects.toBeInstanceOf(
-        encryption.EncryptionBackendUnavailableError,
-      );
+      for (const message of [
+        "authentication tag verification unavailable",
+        "AES decryption failed: Invalid authentication tag length",
+        "AES decryption failed: Invalid tag size: 128 bits",
+      ]) {
+        expoAes.aesDecryptAsync.mockRejectedValueOnce(new Error(message));
+        expoAes.aesDecryptAsync.mockRejectedValueOnce(new Error(message));
+        await expect(StorageService.loadChats()).rejects.toBeInstanceOf(
+          encryption.EncryptionBackendUnavailableError,
+        );
+        await expect(DNSLogService.initialize()).rejects.toBeInstanceOf(
+          encryption.EncryptionBackendUnavailableError,
+        );
+      }
 
-      // Even after all three operational error shapes, neither active ciphertext
+      // Even after all operational error shapes, neither active ciphertext
       // nor pre-existing backups were touched or overwritten.
       expect(setItem).not.toHaveBeenCalled();
       expect(removeItem).not.toHaveBeenCalled();
@@ -368,7 +370,7 @@ describe("encryptionService hardware AES-256-GCM backends", () => {
         "existing-log-backup",
       );
       // Operational errors must NOT retry secondary key or fall back to @noble.
-      expect(expoAes.aesDecryptAsync).toHaveBeenCalledTimes(4);
+      expect(expoAes.aesDecryptAsync).toHaveBeenCalledTimes(8);
       expect(nobleGcmSpy).not.toHaveBeenCalled();
 
       // Once transient error clears, subsequent loads recover full history cleanly.
@@ -525,6 +527,28 @@ describe("encryptionService hardware AES-256-GCM backends", () => {
         "fallback payload",
       );
       expect(nobleGcmSpy).toHaveBeenCalledTimes(2);
+
+      // Exact @noble/ciphers tag failure string ("aes-gcm: invalid tag") is
+      // classified as confirmed payload corruption, whereas configuration errors
+      // are preserved as operational backend failures.
+      nobleGcmSpy.mockImplementationOnce(() => ({
+        encrypt: () => new Uint8Array(),
+        decrypt: () => {
+          throw new Error("aes-gcm: invalid tag");
+        },
+      }));
+      await expect(service.decryptString(encrypted)).rejects.toBeInstanceOf(
+        service.EncryptionPayloadCorruptionError,
+      );
+      nobleGcmSpy.mockImplementationOnce(() => ({
+        encrypt: () => new Uint8Array(),
+        decrypt: () => {
+          throw new Error("Invalid tag size: 128 bits");
+        },
+      }));
+      await expect(service.decryptString(encrypted)).rejects.toBeInstanceOf(
+        service.EncryptionBackendUnavailableError,
+      );
     } finally {
       Object.defineProperty(globalThis, "crypto", {
         configurable: true,
