@@ -273,7 +273,7 @@ describe("encryptionService hardware AES-256-GCM backends", () => {
     const { STORAGE_CONSTANTS } =
       require("../src/constants/appConstants") as typeof import("../src/constants/appConstants");
 
-    const nowIso = "2027-01-01T00:00:00.000Z";
+    const nowIso = new Date().toISOString();
     const encryptedChats = await encryption.encryptString(
       JSON.stringify([
         {
