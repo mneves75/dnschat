@@ -664,5 +664,86 @@ describe("DNS wire helpers", () => {
         }),
       ).toBe(qName);
     });
+
+    it("decodes single-string and split-string TXT RRs with identical UTF-8 BOM and incomplete-sequence semantics", () => {
+      const qName = "hello.ch.at";
+      const buildPacket = (id: number, rdata: Buffer): Buffer => {
+        const header = Buffer.from(encodeTxtDnsQuery(qName, id));
+        header.writeUInt16BE(0x8180, 2);
+        header.writeUInt16BE(1, 6);
+        const rrHeader = Buffer.alloc(12);
+        rrHeader[0] = 0xc0;
+        rrHeader[1] = 0x0c;
+        rrHeader.writeUInt16BE(16, 2);
+        rrHeader.writeUInt16BE(1, 4);
+        rrHeader.writeUInt32BE(60, 6);
+        rrHeader.writeUInt16BE(rdata.length, 10);
+        return Buffer.concat([header, rrHeader, rdata]);
+      };
+
+      // 1. Leading UTF-8 BOM (EF BB BF) + ASCII "hello" in single vs split character-strings.
+      const bomPayload = Buffer.from([
+        0xef, 0xbb, 0xbf, 0x68, 0x65, 0x6c, 0x6c, 0x6f,
+      ]);
+      const singleBomRdata = Buffer.concat([
+        Buffer.from([bomPayload.length]),
+        bomPayload,
+      ]);
+      const splitBomRdata = Buffer.concat([
+        Buffer.from([2]),
+        bomPayload.subarray(0, 2),
+        Buffer.from([bomPayload.length - 2]),
+        bomPayload.subarray(2),
+      ]);
+      const singleBomRecords = extractTxtRecordsFromDecodedResponse(
+        decodeDnsPacket(buildPacket(0x4101, singleBomRdata), bufferFactory),
+        {
+          expectedQueryId: 0x4101,
+          expectedQueryName: qName,
+          expectedPort: 53,
+          expectedServer: "ch.at",
+        },
+        bufferFactory,
+      );
+      const splitBomRecords = extractTxtRecordsFromDecodedResponse(
+        decodeDnsPacket(buildPacket(0x4102, splitBomRdata), bufferFactory),
+        {
+          expectedQueryId: 0x4102,
+          expectedQueryName: qName,
+          expectedPort: 53,
+          expectedServer: "ch.at",
+        },
+        bufferFactory,
+      );
+      expect(singleBomRecords).toEqual(splitBomRecords);
+      expect(singleBomRecords).toEqual(["hello"]);
+
+      // 2. Truncated 3-byte UTF-8 sequence (E2 82) in single vs split character-strings.
+      const truncatedUtf8 = Buffer.from([0xe2, 0x82]);
+      const singleTruncRdata = Buffer.concat([Buffer.from([2]), truncatedUtf8]);
+      const splitTruncRdata = Buffer.from([1, 0xe2, 1, 0x82]);
+      const singleTruncRecords = extractTxtRecordsFromDecodedResponse(
+        decodeDnsPacket(buildPacket(0x4103, singleTruncRdata), bufferFactory),
+        {
+          expectedQueryId: 0x4103,
+          expectedQueryName: qName,
+          expectedPort: 53,
+          expectedServer: "ch.at",
+        },
+        bufferFactory,
+      );
+      const splitTruncRecords = extractTxtRecordsFromDecodedResponse(
+        decodeDnsPacket(buildPacket(0x4104, splitTruncRdata), bufferFactory),
+        {
+          expectedQueryId: 0x4104,
+          expectedQueryName: qName,
+          expectedPort: 53,
+          expectedServer: "ch.at",
+        },
+        bufferFactory,
+      );
+      expect(singleTruncRecords).toEqual(splitTruncRecords);
+      expect(singleTruncRecords).toEqual(["\uFFFD"]);
+    });
   });
 });

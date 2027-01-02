@@ -327,8 +327,48 @@ describe("encryptionService hardware AES-256-GCM backends", () => {
       expect(store.get(STORAGE_CONSTANTS.LOGS_BACKUP_KEY)).toBe(
         "existing-log-backup",
       );
-      // Operational error must NOT retry secondary key or fall back to @noble.
-      expect(expoAes.aesDecryptAsync).toHaveBeenCalledTimes(2);
+      // Simulate operational errors mentioning "authentication tag" inside
+      // fromParts() (before authentication) and inside aesDecryptAsync().
+      expoAes.AESSealedData.fromParts.mockImplementationOnce(() => {
+        throw new Error("Unsupported authentication tag length");
+      });
+      expoAes.AESSealedData.fromParts.mockImplementationOnce(() => {
+        throw new Error("Unsupported authentication tag length");
+      });
+      await expect(StorageService.loadChats()).rejects.toBeInstanceOf(
+        encryption.EncryptionBackendUnavailableError,
+      );
+      await expect(DNSLogService.initialize()).rejects.toBeInstanceOf(
+        encryption.EncryptionBackendUnavailableError,
+      );
+
+      expoAes.aesDecryptAsync.mockRejectedValueOnce(
+        new Error("authentication tag verification unavailable"),
+      );
+      expoAes.aesDecryptAsync.mockRejectedValueOnce(
+        new Error("authentication tag verification unavailable"),
+      );
+      await expect(StorageService.loadChats()).rejects.toBeInstanceOf(
+        encryption.EncryptionBackendUnavailableError,
+      );
+      await expect(DNSLogService.initialize()).rejects.toBeInstanceOf(
+        encryption.EncryptionBackendUnavailableError,
+      );
+
+      // Even after all three operational error shapes, neither active ciphertext
+      // nor pre-existing backups were touched or overwritten.
+      expect(setItem).not.toHaveBeenCalled();
+      expect(removeItem).not.toHaveBeenCalled();
+      expect(store.get(STORAGE_CONSTANTS.CHATS_KEY)).toBe(encryptedChats);
+      expect(store.get(STORAGE_CONSTANTS.CHAT_BACKUP_KEY)).toBe(
+        "existing-chat-backup",
+      );
+      expect(store.get(STORAGE_CONSTANTS.LOGS_KEY)).toBe(encryptedLogs);
+      expect(store.get(STORAGE_CONSTANTS.LOGS_BACKUP_KEY)).toBe(
+        "existing-log-backup",
+      );
+      // Operational errors must NOT retry secondary key or fall back to @noble.
+      expect(expoAes.aesDecryptAsync).toHaveBeenCalledTimes(4);
       expect(nobleGcmSpy).not.toHaveBeenCalled();
 
       // Once transient error clears, subsequent loads recover full history cleanly.

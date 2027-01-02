@@ -193,9 +193,9 @@ export class EncryptionBackendUnavailableError extends Error {
 }
 
 const CONFIRMED_EXPO_AUTH_FAILURE_RE =
-  /cryptokit\.?cryptokiterror\b[^0-9]*3\b|authentication\s*fail(?:ure|ed)|aeadbadtag|bad_decrypt|tag mismatch|mac check.*failed|unable to authenticate|invalid (?:auth(?:entication)? )?tag|authentication tag/i;
+  /cryptokit\.?cryptokiterror\b[^0-9]*3\b|\bauthenticationfailure\b|\baeadbadtagexception\b|\bbad_decrypt\b|\btag mismatch\b|\bmac check in gcm failed\b|unable to authenticate data|\binvalid (?:auth(?:entication)? )?tag\b/i;
 const CONFIRMED_NOBLE_AUTH_FAILURE_RE =
-  /invalid tag|ghash|auth(?:entication)?\s*tag|tag mismatch|unable to authenticate/i;
+  /\binvalid (?:auth(?:entication)? )?tag\b|\bghash\b|\btag mismatch\b|unable to authenticate data/i;
 
 const isConfirmedAesGcmAuthFailure = (
   backendKind: AesGcmBackend["kind"],
@@ -429,17 +429,44 @@ const decryptWithBackend = async (
   cipherBytes: Uint8Array,
 ): Promise<Uint8Array> => {
   const backend = await resolveAesGcmBackend(keyBytes);
-  try {
-    if (backend.kind === "expo") {
-      const sealed = backend.binding.AESSealedData.fromParts(
+  if (backend.kind === "expo") {
+    // Constructing SealedData happens before authentication; any error here is
+    // strictly operational and must never trigger destructive payload recovery.
+    let sealed: ExpoCrypto.AESSealedData;
+    try {
+      sealed = backend.binding.AESSealedData.fromParts(
         nonce,
         cipherBytes,
         GCM_AUTH_TAG_LENGTH,
       );
+    } catch (error) {
+      cachedBackendByKey.delete(keyBytes);
+      const cause = error instanceof Error ? error : new Error(String(error));
+      throw new EncryptionBackendUnavailableError(
+        "AES-GCM sealed-data construction unavailable",
+        cause,
+      );
+    }
+    try {
       return await backend.binding.aesDecryptAsync(sealed, backend.key, {
         output: "bytes",
       });
+    } catch (error) {
+      const cause = error instanceof Error ? error : new Error(String(error));
+      if (isConfirmedAesGcmAuthFailure("expo", error)) {
+        throw new EncryptionPayloadCorruptionError(
+          "Failed to decrypt encrypted payload",
+          cause,
+        );
+      }
+      cachedBackendByKey.delete(keyBytes);
+      throw new EncryptionBackendUnavailableError(
+        "AES-GCM decryption backend unavailable",
+        cause,
+      );
     }
+  }
+  try {
     if (backend.kind === "subtle") {
       const decrypted = await backend.subtle.decrypt(
         { name: "AES-GCM", iv: nonce, tagLength: GCM_AUTH_TAG_BITS },

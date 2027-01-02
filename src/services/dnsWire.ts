@@ -176,9 +176,10 @@ const safeDecodeBytes = (
 ): string => {
   const asUint8 = toUint8Array(bytes);
   if (!asUint8) return "";
+  // Prefer TextDecoder first so single-string Buffer slices and concatenated
+  // multi-string Uint8Arrays use identical WHATWG UTF-8 semantics (BOM
+  // handling and incomplete sequence replacement) without copying.
   try {
-    if (typeof (asUint8 as BufferLike).readUInt16BE === "function")
-      return toNodeBuffer(asUint8, bufferFactory).toString("utf8");
     if (UTF8_DECODER) return UTF8_DECODER.decode(asUint8);
   } catch {}
   try {
