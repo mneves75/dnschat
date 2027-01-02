@@ -45,6 +45,21 @@ export function sanitizeLLMResponseText(text: string): string {
     );
 }
 
+const isAsciiWhitespace = (c: number): boolean =>
+  c === 0x20 || (c >= 0x09 && c <= 0x0d);
+
+const isBlankText = (value: string): boolean => {
+  for (let i = 0, len = value.length; i < len; i++) {
+    const c = value.charCodeAt(i);
+    if (!isAsciiWhitespace(c)) {
+      return c > 127 ? value.trim().length === 0 : false;
+    }
+  }
+  return true;
+};
+
+const MULTIPART_FALLBACK_REGEX = /^\s*(\d+)\/(\d+):(.*)$/s;
+
 /**
  * Parse multi-part TXT responses (format: "1/3:", "2/3:", etc.).
  *
@@ -71,43 +86,92 @@ export function parseMultiPartTXTResponse(txtRecords: string[]): string {
 
   type Part = { partNumber: number; totalParts: number; content: string };
   const parts: Part[] = [];
-  let plainResponse = "";
-  let hasPlainResponse = false;
+  const plainParts: string[] = [];
+  let plainLength = 0;
 
-  for (const record of txtRecords) {
-    const rawValue = String(record ?? "");
-    if (!rawValue.trim()) {
+  for (let idx = 0; idx < txtRecords.length; idx++) {
+    const rawValue = String(txtRecords[idx] ?? "");
+    const len = rawValue.length;
+    if (len === 0) {
       continue;
     }
 
-    const match = rawValue.match(/^\s*(\d+)\/(\d+):(.*)$/s);
-    if (match && match[1] && match[2] && match[3] !== undefined) {
-      parts.push({
-        partNumber: parseInt(match[1], 10),
-        totalParts: parseInt(match[2], 10),
-        content: match[3],
-      });
+    let pos = 0;
+    while (pos < len && isAsciiWhitespace(rawValue.charCodeAt(pos))) {
+      pos++;
+    }
+    if (pos === len) {
+      continue;
+    }
+
+    let parsedPart: Part | null = null;
+    const firstCode = rawValue.charCodeAt(pos);
+    if (firstCode >= 48 && firstCode <= 57) {
+      let partNumber = 0;
+      const numStart = pos;
+      while (pos < len) {
+        const c = rawValue.charCodeAt(pos);
+        if (c < 48 || c > 57) break;
+        partNumber = partNumber * 10 + (c - 48);
+        pos++;
+      }
+      if (pos > numStart && pos < len && rawValue.charCodeAt(pos) === 47) {
+        pos++;
+        let totalParts = 0;
+        const totalStart = pos;
+        while (pos < len) {
+          const c = rawValue.charCodeAt(pos);
+          if (c < 48 || c > 57) break;
+          totalParts = totalParts * 10 + (c - 48);
+          pos++;
+        }
+        if (pos > totalStart && pos < len && rawValue.charCodeAt(pos) === 58) {
+          parsedPart = {
+            partNumber,
+            totalParts,
+            content: rawValue.slice(pos + 1),
+          };
+        }
+      }
+    } else if (firstCode > 127) {
+      if (rawValue.trim().length === 0) {
+        continue;
+      }
+      const match = rawValue.match(MULTIPART_FALLBACK_REGEX);
+      if (match && match[1] && match[2] && match[3] !== undefined) {
+        parsedPart = {
+          partNumber: parseInt(match[1], 10),
+          totalParts: parseInt(match[2], 10),
+          content: match[3],
+        };
+      }
+    }
+
+    if (parsedPart !== null) {
+      parts.push(parsedPart);
     } else {
-      plainResponse += rawValue;
-      hasPlainResponse = true;
+      plainParts.push(rawValue);
+      plainLength += len;
     }
   }
 
-  if (hasPlainResponse) {
+  if (plainParts.length > 0) {
     if (parts.length > 0) {
       throw new DNSError(
         DNSErrorType.INVALID_RESPONSE,
         "Mixed plain and multipart TXT records",
       );
     }
-    if (plainResponse.length > DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS) {
+    if (plainLength > DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS) {
       throw new DNSError(
         DNSErrorType.INVALID_RESPONSE,
-        `TXT response has ${plainResponse.length} characters, exceeding maximum response size of ${DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS}`,
+        `TXT response has ${plainLength} characters, exceeding maximum response size of ${DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS}`,
       );
     }
+    const plainResponse =
+      plainParts.length === 1 ? plainParts[0]! : plainParts.join("");
     const sanitizedResponse = sanitizeLLMResponseText(plainResponse);
-    if (!sanitizedResponse.trim()) {
+    if (isBlankText(sanitizedResponse)) {
       throw new DNSError(
         DNSErrorType.INVALID_RESPONSE,
         "Received empty response",
@@ -151,8 +215,10 @@ export function parseMultiPartTXTResponse(txtRecords: string[]): string {
 
   const byPart = Array.from<string | undefined>({ length: expectedTotal });
   let receivedParts = 0;
+  let totalChars = 0;
 
-  for (const part of parts) {
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]!;
     if (part.totalParts !== expectedTotal) {
       throw new DNSError(
         DNSErrorType.INVALID_RESPONSE,
@@ -180,6 +246,7 @@ export function parseMultiPartTXTResponse(txtRecords: string[]): string {
       );
     }
     byPart[index] = part.content;
+    totalChars += part.content.length;
     receivedParts++;
   }
 
@@ -190,26 +257,16 @@ export function parseMultiPartTXTResponse(txtRecords: string[]): string {
     );
   }
 
-  let fullResponse = "";
-  for (let i = 1; i <= expectedTotal; i++) {
-    const content = byPart[i - 1];
-    if (typeof content !== "string") {
-      throw new DNSError(
-        DNSErrorType.INVALID_RESPONSE,
-        `Incomplete multi-part response: missing part ${i}`,
-      );
-    }
-    fullResponse += content;
-  }
-
-  if (fullResponse.length > DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS) {
+  if (totalChars > DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS) {
     throw new DNSError(
       DNSErrorType.INVALID_RESPONSE,
-      `Multi-part TXT response has ${fullResponse.length} characters, exceeding maximum response size of ${DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS}`,
+      `Multi-part TXT response has ${totalChars} characters, exceeding maximum response size of ${DNS_CONSTANTS.MAX_TXT_RESPONSE_CHARS}`,
     );
   }
+
+  const fullResponse = byPart.join("");
   const sanitizedResponse = sanitizeLLMResponseText(fullResponse);
-  if (!sanitizedResponse.trim()) {
+  if (isBlankText(sanitizedResponse)) {
     throw new DNSError(
       DNSErrorType.INVALID_RESPONSE,
       "Received empty response",

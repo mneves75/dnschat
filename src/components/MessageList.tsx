@@ -282,7 +282,7 @@ export function MessageList({
       // windowSize: Viewport multiplier (10 = 5 viewports above + 5 below)
       removeClippedSubviews={true}
       maxToRenderPerBatch={10}
-      updateCellsBatchingPeriod={100}
+      updateCellsBatchingPeriod={32}
       initialNumToRender={20}
       windowSize={10}
     />

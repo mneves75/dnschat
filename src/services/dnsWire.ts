@@ -38,6 +38,60 @@ type DecodedPacketFlagFields = DecodedPacket & {
 const DNS_FLAG_QR = 0x8000;
 const DNS_FLAG_TC = 0x0200;
 const DNS_OPCODE_MASK = 0x7800;
+const DNS_RCODE_MASK = 0x000f;
+const DNS_CLASS_FLUSH_MASK = 0x8000;
+const DNS_CLASS_VALUE_MASK = 0x7fff;
+
+const OPCODE_NAMES = [
+  "QUERY",
+  "IQUERY",
+  "STATUS",
+  "OPCODE_3",
+  "NOTIFY",
+  "UPDATE",
+  "OPCODE_6",
+  "OPCODE_7",
+  "OPCODE_8",
+  "OPCODE_9",
+  "OPCODE_10",
+  "OPCODE_11",
+  "OPCODE_12",
+  "OPCODE_13",
+  "OPCODE_14",
+  "OPCODE_15",
+] as const;
+
+const RCODE_NAMES = [
+  "NOERROR",
+  "FORMERR",
+  "SERVFAIL",
+  "NXDOMAIN",
+  "NOTIMP",
+  "REFUSED",
+  "YXDOMAIN",
+  "YXRRSET",
+  "NXRRSET",
+  "NOTAUTH",
+  "NOTZONE",
+  "RCODE_11",
+  "RCODE_12",
+  "RCODE_13",
+  "RCODE_14",
+  "RCODE_15",
+] as const;
+
+type DnsPacketInternal = typeof dns & {
+  question: {
+    decode: ((buffer: NodeBuffer, offset: number) => unknown) & {
+      bytes: number;
+    };
+  };
+  answer: {
+    decode: ((buffer: NodeBuffer, offset: number) => unknown) & {
+      bytes: number;
+    };
+  };
+};
 
 const UTF8_DECODER =
   typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8") : null;
@@ -148,9 +202,17 @@ const joinTxtCharacterStrings = (
   strings: readonly unknown[],
   bufferFactory?: Pick<BufferFactory, "from"> | null,
 ): string => {
+  if (strings.length === 0) return "";
+  if (strings.length === 1) {
+    const single = strings[0];
+    if (typeof single === "string") return single;
+    const chunk = toUint8Array(single);
+    return chunk ? safeDecodeBytes(chunk, bufferFactory) : "";
+  }
   const chunks: Uint8Array[] = [];
   let totalLength = 0;
-  for (const value of strings) {
+  for (let i = 0; i < strings.length; i++) {
+    const value = strings[i];
     const chunk = typeof value === "string" ? null : toUint8Array(value);
     if (!chunk) return strings.join("");
     chunks.push(chunk);
@@ -158,39 +220,102 @@ const joinTxtCharacterStrings = (
   }
   const joined = new Uint8Array(totalLength);
   let offset = 0;
-  for (const chunk of chunks) {
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i]!;
     joined.set(chunk, offset);
     offset += chunk.length;
   }
   return safeDecodeBytes(joined, bufferFactory);
 };
 
+export function matchesUdpResponseHeader(
+  data: Uint8Array,
+  expectedQueryId: number,
+): boolean {
+  if (data.length < 12) return false;
+  const id = (data[0]! << 8) | data[1]!;
+  if (id !== expectedQueryId) return false;
+  const flags = (data[2]! << 8) | data[3]!;
+  if ((flags & DNS_FLAG_QR) === 0) return false;
+  if ((flags & DNS_OPCODE_MASK) !== 0) return false;
+  if ((flags & DNS_FLAG_TC) !== 0) return false;
+  if ((flags & DNS_RCODE_MASK) !== 0) return false;
+  const qdCount = (data[4]! << 8) | data[5]!;
+  const anCount = (data[6]! << 8) | data[7]!;
+  return qdCount === 1 && anCount > 0;
+}
+
+const decodeAsciiLabel = (
+  data: Uint8Array,
+  start: number,
+  length: number,
+): string => {
+  const codes: number[] = [];
+  for (let i = 0; i < length; i++) {
+    codes.push(data[start + i]!);
+  }
+  return String.fromCharCode(...codes);
+};
+
+// Single-pass wire validation + decoding: enforces the app's ASCII hostname
+// label contract, backward-only compression pointer limits (<= 10 jumps,
+// <= 255 expanded wire bytes), and exact RDLENGTH consumption without
+// decoding the packet twice through dns-packet.
 export function decodeDnsPacket(
   data: Uint8Array,
   bufferFactory?: Pick<BufferFactory, "from"> | null,
 ): DecodedPacket {
   const buffer = toNodeBuffer(data, bufferFactory);
-  validateWireNames(buffer);
-  return dns.decode(buffer);
-}
+  const length = buffer.length;
+  if (length < 12) throw new Error("Truncated DNS header");
 
-// dns-packet joins labels without escaping embedded dots and decodes them as
-// UTF-8. Check the app's ASCII name contract before those distinctions are lost.
-function validateWireNames(data: NodeBuffer): void {
   const word = (offset: number): number => {
-    if (offset + 2 > data.length) throw new Error("Truncated DNS packet");
-    return (data[offset]! << 8) | data[offset + 1]!;
+    if (offset + 2 > length) throw new Error("Truncated DNS packet");
+    return (buffer[offset]! << 8) | buffer[offset + 1]!;
   };
-  const nameEnd = (start: number, requireHostnameBytes = true): number => {
+
+  let firstQuestionName: string | null = null;
+  let firstQuestionJumps = 0;
+
+  const decodeWireName = (
+    start: number,
+    requireHostnameBytes: boolean,
+  ): { name: string; nextOffset: number; jumps: number } => {
+    // Fast path for the overwhelmingly common case: answer owner name is a
+    // direct compression pointer (0xC0 0x0C) to the validated first question
+    // at offset 12.
+    if (
+      firstQuestionName !== null &&
+      firstQuestionJumps <= 9 &&
+      start > 12 &&
+      start + 1 < length &&
+      buffer[start] === 0xc0 &&
+      buffer[start + 1] === 0x0c
+    ) {
+      return {
+        name: firstQuestionName,
+        nextOffset: start + 2,
+        jumps: firstQuestionJumps + 1,
+      };
+    }
+
     let offset = start;
     let end: number | undefined;
     let expandedLength = 1;
     let jumps = 0;
+    const labels: string[] = [];
+
     while (true) {
-      const length = data[offset++];
-      if (length === undefined) throw new Error("Truncated DNS name");
-      if (length === 0) return end ?? offset;
-      if ((length & 0xc0) === 0xc0) {
+      const labelLen = buffer[offset++];
+      if (labelLen === undefined) throw new Error("Truncated DNS name");
+      if (labelLen === 0) {
+        return {
+          name: labels.length === 0 ? "." : labels.join("."),
+          nextOffset: end ?? offset,
+          jumps,
+        };
+      }
+      if ((labelLen & 0xc0) === 0xc0) {
         if (++jumps > 10)
           throw new Error("DNS name exceeds 10 compression jumps");
         const target = word(offset - 1) & 0x3fff;
@@ -200,52 +325,168 @@ function validateWireNames(data: NodeBuffer): void {
         offset = target;
         continue;
       }
-      if (length > 63 || offset + length > data.length)
+      if (labelLen > 63 || offset + labelLen > length)
         throw new Error("Invalid DNS label length");
-      expandedLength += length + 1;
+      expandedLength += labelLen + 1;
       if (expandedLength > 255) throw new Error("DNS name exceeds 255 bytes");
-      for (let i = 0; requireHostnameBytes && i < length; i++) {
-        const byte = data[offset + i]!;
-        if (!(
-          byte === 45 ||
-          (byte >= 48 && byte <= 57) ||
-          (byte >= 65 && byte <= 90) ||
-          (byte >= 97 && byte <= 122)
-        ))
-          throw new Error("DNS label contains non-hostname bytes");
+
+      if (requireHostnameBytes) {
+        for (let i = 0; i < labelLen; i++) {
+          const byte = buffer[offset + i]!;
+          if (!(
+            byte === 45 ||
+            (byte >= 48 && byte <= 57) ||
+            (byte >= 65 && byte <= 90) ||
+            (byte >= 97 && byte <= 122)
+          )) {
+            throw new Error("DNS label contains non-hostname bytes");
+          }
+        }
+        labels.push(decodeAsciiLabel(buffer, offset, labelLen));
+      } else {
+        let isAscii = true;
+        for (let i = 0; i < labelLen; i++) {
+          if (buffer[offset + i]! >= 128) {
+            isAscii = false;
+            break;
+          }
+        }
+        labels.push(
+          isAscii
+            ? decodeAsciiLabel(buffer, offset, labelLen)
+            : safeDecodeBytes(
+                buffer.subarray(offset, offset + labelLen),
+                bufferFactory,
+              ),
+        );
       }
-      offset += length;
+      offset += labelLen;
     }
   };
-  if (data.length < 12) throw new Error("Truncated DNS header");
+
+  const id = word(0);
+  const rawFlags = word(2);
+  const qdCount = word(4);
+  const anCount = word(6);
+  const nsCount = word(8);
+  const arCount = word(10);
+
+  const dnsInternal = dns as DnsPacketInternal;
+  const questionDecoder = dnsInternal.question.decode;
+  const recordDecoder = dnsInternal.answer.decode;
+
   let offset = 12;
-  for (let i = 0; i < word(4); i++) {
-    offset = nameEnd(offset) + 4;
-    if (offset > data.length) throw new Error("Truncated DNS question");
+  const questions: NonNullable<DecodedPacket["questions"]> = [];
+  for (let i = 0; i < qdCount; i++) {
+    const qStart = offset;
+    const decodedName = decodeWireName(offset, true);
+    offset = decodedName.nextOffset + 4;
+    if (offset > length) throw new Error("Truncated DNS question");
+    if (i === 0 && qStart === 12) {
+      firstQuestionName = decodedName.name;
+      firstQuestionJumps = decodedName.jumps;
+    }
+    const qtype = word(decodedName.nextOffset);
+    const qclass = word(decodedName.nextOffset + 2);
+    if (qtype === 16 && qclass === 1) {
+      questions.push({
+        name: decodedName.name,
+        type: "TXT",
+        class: "IN",
+      });
+    } else {
+      questions.push(
+        questionDecoder(buffer, qStart) as NonNullable<
+          DecodedPacket["questions"]
+        >[number],
+      );
+    }
   }
-  const answerCount = word(6);
-  const recordCount = answerCount + word(8) + word(10);
-  for (let i = 0; i < recordCount; i++) {
-    const start = offset;
-    offset = nameEnd(offset, i < answerCount);
-    const size = word(offset + 8);
-    offset += 10 + size;
-    if (offset > data.length) throw new Error("Truncated DNS answer");
-    // The package exports its record decoder, but its typings omit it. Some
-    // record codecs ignore RDLENGTH; require the exact boundary we validated.
-    const recordDecoder = (
-      dns as typeof dns & {
-        answer: {
-          decode: ((buffer: NodeBuffer, offset: number) => unknown) & {
-            bytes: number;
-          };
-        };
+
+  const decodeSection = (
+    count: number,
+    requireHostnameBytes: boolean,
+  ): NonNullable<DecodedPacket["answers"]> => {
+    const section: NonNullable<DecodedPacket["answers"]> = [];
+    for (let i = 0; i < count; i++) {
+      const start = offset;
+      const decodedName = decodeWireName(offset, requireHostnameBytes);
+      const headerOffset = decodedName.nextOffset;
+      if (headerOffset + 10 > length) throw new Error("Truncated DNS answer");
+      const rrType = word(headerOffset);
+      const rrClassRaw = word(headerOffset + 2);
+      const rdLength = word(headerOffset + 8);
+      const rdataStart = headerOffset + 10;
+      const recordEnd = rdataStart + rdLength;
+      if (recordEnd > length) throw new Error("Truncated DNS answer");
+
+      const rrClass = rrClassRaw & DNS_CLASS_VALUE_MASK;
+      if (rrType === 16 && rrClass === 1) {
+        // Direct single-pass TXT IN decode with strict RDLENGTH bounds check.
+        const chunks: Uint8Array[] = [];
+        let p = rdataStart;
+        while (p < recordEnd) {
+          const txtLen = buffer[p++]!;
+          if (p + txtLen > recordEnd) {
+            throw new Error("Buffer overflow");
+          }
+          chunks.push(buffer.subarray(p, p + txtLen));
+          p += txtLen;
+        }
+        const ttl =
+          ((buffer[headerOffset + 4]! << 24) |
+            (buffer[headerOffset + 5]! << 16) |
+            (buffer[headerOffset + 6]! << 8) |
+            buffer[headerOffset + 7]!) >>>
+          0;
+        section.push({
+          name: decodedName.name,
+          type: "TXT",
+          ttl,
+          class: "IN",
+          flush: (rrClassRaw & DNS_CLASS_FLUSH_MASK) !== 0,
+          data: chunks,
+        } as unknown as DecodedAnswer);
+      } else {
+        // Non-TXT/non-IN records delegate to dns-packet's codec once and verify
+        // exact RDLENGTH consumption so malformed records cannot hide owners.
+        const decodedRecord = recordDecoder(
+          buffer.subarray(0, recordEnd),
+          start,
+        );
+        if (recordDecoder.bytes !== recordEnd - start) {
+          throw new Error("DNS record length mismatch");
+        }
+        section.push(decodedRecord as DecodedAnswer);
       }
-    ).answer.decode;
-    recordDecoder(data.subarray(0, offset), start);
-    if (recordDecoder.bytes !== offset - start)
-      throw new Error("DNS record length mismatch");
-  }
+      offset = recordEnd;
+    }
+    return section;
+  };
+
+  const answers = decodeSection(anCount, true);
+  const authorities = decodeSection(nsCount, false);
+  const additionals = decodeSection(arCount, false);
+
+  return {
+    id,
+    type: (rawFlags & DNS_FLAG_QR) !== 0 ? "response" : "query",
+    flags: rawFlags & 0x7fff,
+    flag_qr: ((rawFlags >>> 15) & 0x1) === 1,
+    opcode: OPCODE_NAMES[(rawFlags >>> 11) & 0x0f] ?? "QUERY",
+    flag_aa: ((rawFlags >>> 10) & 0x1) === 1,
+    flag_tc: ((rawFlags >>> 9) & 0x1) === 1,
+    flag_rd: ((rawFlags >>> 8) & 0x1) === 1,
+    flag_ra: ((rawFlags >>> 7) & 0x1) === 1,
+    flag_z: ((rawFlags >>> 6) & 0x1) === 1,
+    flag_ad: ((rawFlags >>> 5) & 0x1) === 1,
+    flag_cd: ((rawFlags >>> 4) & 0x1) === 1,
+    rcode: RCODE_NAMES[rawFlags & DNS_RCODE_MASK] ?? "NOERROR",
+    questions,
+    answers,
+    authorities,
+    additionals,
+  } as unknown as DecodedPacket;
 }
 
 export function encodeTxtDnsQuery(

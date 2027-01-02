@@ -23,6 +23,7 @@ import {
   decodeDnsPacket,
   encodeTxtDnsQuery,
   extractTxtRecordsFromDecodedResponse,
+  matchesUdpResponseHeader,
   readTcpFrameLength,
   type BufferFactory,
   type BufferLike,
@@ -1083,6 +1084,14 @@ export class DNSService {
           "message",
           (response: Uint8Array, rinfo: { address: string; port: number }) => {
             if (settled) return;
+            // O(1) anti-spoofing pre-filter: reject mismatched source port or
+            // DNS header (TXID/QR/opcode/TC/RCODE/counts) before full decode.
+            if (
+              (typeof rinfo.port === "number" && rinfo.port !== port) ||
+              !matchesUdpResponseHeader(response, queryId)
+            ) {
+              return;
+            }
             try {
               const decoded = decodeDnsPacket(response, Buffer);
               const txtRecords = extractTxtRecordsFromDecodedResponse(

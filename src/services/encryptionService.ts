@@ -1,9 +1,9 @@
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { getRandomBytesAsync, getRandomValues } from "expo-crypto";
+import * as ExpoCrypto from "expo-crypto";
 import { Platform } from "react-native";
 import { gcm } from "@noble/ciphers/aes.js";
-import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
+import { utf8ToBytes } from "@noble/hashes/utils.js";
 import {
   ENCRYPTION_CONSTANTS,
   STORAGE_CONSTANTS,
@@ -23,6 +23,126 @@ const DEVICE_ONLY_KEY_OPTIONS = {
 };
 const ENCRYPTION_PREFIX = "enc:v1:";
 const GCM_AUTH_TAG_LENGTH = 16;
+const GCM_AUTH_TAG_BITS = GCM_AUTH_TAG_LENGTH * 8;
+const HEX_CHUNK_BYTES = 2048;
+
+const HEX_CHAR_HI = new Uint8Array(256);
+const HEX_CHAR_LO = new Uint8Array(256);
+const HEX_ALPHABET = "0123456789abcdef";
+for (let i = 0; i < 256; i++) {
+  HEX_CHAR_HI[i] = HEX_ALPHABET.charCodeAt(i >>> 4);
+  HEX_CHAR_LO[i] = HEX_ALPHABET.charCodeAt(i & 0x0f);
+}
+
+const HEX_DECODE_LUT = new Int8Array(128).fill(-1);
+for (let i = 0; i <= 9; i++) {
+  HEX_DECODE_LUT[48 + i] = i;
+}
+for (let i = 0; i < 6; i++) {
+  HEX_DECODE_LUT[65 + i] = 10 + i;
+  HEX_DECODE_LUT[97 + i] = 10 + i;
+}
+
+type Uint8ArrayWithNativeHex = Uint8Array & {
+  toHex?: () => string;
+};
+type Uint8ArrayConstructorWithNativeHex = Uint8ArrayConstructor & {
+  fromHex?: (hex: string) => Uint8Array;
+};
+
+type ExpoAesBinding = {
+  AESEncryptionKey: typeof ExpoCrypto.AESEncryptionKey;
+  AESSealedData: typeof ExpoCrypto.AESSealedData;
+  aesEncryptAsync: typeof ExpoCrypto.aesEncryptAsync;
+  aesDecryptAsync: typeof ExpoCrypto.aesDecryptAsync;
+};
+
+type SubtleCryptoLike = {
+  importKey(
+    format: "raw",
+    keyData: Uint8Array,
+    algorithm: { name: "AES-GCM" },
+    extractable: boolean,
+    keyUsages: readonly ("encrypt" | "decrypt")[],
+  ): Promise<unknown>;
+  encrypt(
+    algorithm: { name: "AES-GCM"; iv: Uint8Array; tagLength: number },
+    key: unknown,
+    data: Uint8Array,
+  ): Promise<ArrayBuffer>;
+  decrypt(
+    algorithm: { name: "AES-GCM"; iv: Uint8Array; tagLength: number },
+    key: unknown,
+    data: Uint8Array,
+  ): Promise<ArrayBuffer>;
+};
+
+type AesGcmBackend =
+  | {
+      kind: "expo";
+      key: ExpoCrypto.AESEncryptionKey;
+      binding: ExpoAesBinding;
+    }
+  | {
+      kind: "subtle";
+      key: unknown;
+      subtle: SubtleCryptoLike;
+    }
+  | {
+      kind: "noble";
+      key: Uint8Array;
+    };
+
+const bytesToHex = (bytes: Uint8Array): string => {
+  const nativeToHex = (bytes as Uint8ArrayWithNativeHex).toHex;
+  if (typeof nativeToHex === "function") {
+    return nativeToHex.call(bytes);
+  }
+  const len = bytes.length;
+  if (len === 0) return "";
+  const chunkSize = Math.min(len, HEX_CHUNK_BYTES);
+  const codes: number[] = [];
+  codes.length = chunkSize * 2;
+  let out = "";
+  for (let offset = 0; offset < len; offset += HEX_CHUNK_BYTES) {
+    const end = Math.min(len, offset + HEX_CHUNK_BYTES);
+    let j = 0;
+    for (let i = offset; i < end; i++) {
+      const byte = bytes[i]!;
+      codes[j++] = HEX_CHAR_HI[byte]!;
+      codes[j++] = HEX_CHAR_LO[byte]!;
+    }
+    if (j < codes.length) {
+      codes.length = j;
+    }
+    out += String.fromCharCode(...codes);
+  }
+  return out;
+};
+
+const hexToBytes = (hex: string): Uint8Array => {
+  const len = hex.length;
+  if ((len & 1) !== 0) {
+    throw new Error(`hex string expected, got unpadded hex of length ${len}`);
+  }
+  const nativeFromHex = (Uint8Array as Uint8ArrayConstructorWithNativeHex)
+    .fromHex;
+  if (typeof nativeFromHex === "function") {
+    return nativeFromHex(hex);
+  }
+  const out = new Uint8Array(len >>> 1);
+  for (let i = 0, j = 0; i < len; i += 2, j++) {
+    const c1 = hex.charCodeAt(i);
+    const c2 = hex.charCodeAt(i + 1);
+    const hi = c1 < 128 ? (HEX_DECODE_LUT[c1] ?? -1) : -1;
+    const lo = c2 < 128 ? (HEX_DECODE_LUT[c2] ?? -1) : -1;
+    if (hi < 0 || lo < 0) {
+      throw new Error("hex string expected, got non-hex character");
+    }
+    out[j] = (hi << 4) | lo;
+  }
+  return out;
+};
 
 export class EncryptionKeyCorruptionError extends Error {
   readonly code = "ENCRYPTION_KEY_CORRUPTION";
@@ -64,6 +184,8 @@ let cachedKey: Uint8Array | null = null;
 // A second, different key found on the device: an older build made a new one
 // while a move was unfinished. History from before that still needs it.
 let otherStoredKey: string | null = null;
+let cachedOtherKey: Uint8Array | null = null;
+const backendByKey = new WeakMap<Uint8Array, Promise<AesGcmBackend>>();
 // Concurrent callers share one read flight, so key protection never interleaves
 // with itself. Creation has its own flight: a reader never receives a new key,
 // and a writer never inherits a reader's missing-key error. Modeled in
@@ -75,6 +197,7 @@ const keyLoadFlights: {
   readProtectInFlight: null,
   createKeyInFlight: null,
 };
+let cachedEncoder: TextEncoder | null = null;
 let cachedDecoder: TextDecoder | null = null;
 let warnedWebKeyPersisted = false;
 
@@ -92,14 +215,161 @@ const getRandomBytes = async (size: number): Promise<Uint8Array> => {
 
   try {
     const bytes = new Uint8Array(size);
-    getRandomValues(bytes);
+    ExpoCrypto.getRandomValues(bytes);
     return bytes;
   } catch {}
 
-  return getRandomBytesAsync(size);
+  return ExpoCrypto.getRandomBytesAsync(size);
 };
 
 const isWebRuntime = (): boolean => Platform.OS === "web";
+
+const getExpoAesBinding = (): ExpoAesBinding | null => {
+  if (isWebRuntime()) return null;
+  if (
+    typeof ExpoCrypto.AESEncryptionKey?.import === "function" &&
+    typeof ExpoCrypto.AESSealedData?.fromParts === "function" &&
+    typeof ExpoCrypto.aesEncryptAsync === "function" &&
+    typeof ExpoCrypto.aesDecryptAsync === "function"
+  ) {
+    return {
+      AESEncryptionKey: ExpoCrypto.AESEncryptionKey,
+      AESSealedData: ExpoCrypto.AESSealedData,
+      aesEncryptAsync: ExpoCrypto.aesEncryptAsync,
+      aesDecryptAsync: ExpoCrypto.aesDecryptAsync,
+    };
+  }
+  return null;
+};
+
+const getSubtleCrypto = (): SubtleCryptoLike | null => {
+  if (!isWebRuntime()) return null;
+  try {
+    const subtle = (globalThis.crypto as { subtle?: unknown } | undefined)
+      ?.subtle as Partial<SubtleCryptoLike> | undefined;
+    if (
+      subtle &&
+      typeof subtle.importKey === "function" &&
+      typeof subtle.encrypt === "function" &&
+      typeof subtle.decrypt === "function"
+    ) {
+      return subtle as SubtleCryptoLike;
+    }
+  } catch {}
+  return null;
+};
+
+const resolveAesGcmBackend = (keyBytes: Uint8Array): Promise<AesGcmBackend> => {
+  const cached = backendByKey.get(keyBytes);
+  if (cached) return cached;
+
+  // Prefer hardware-accelerated, constant-time AES-256-GCM off the JS thread:
+  // CryptoKit (iOS) / Conscrypt JCA (Android) via expo-crypto, or WebCrypto
+  // SubtleCrypto on web/Node. Fall back to @noble/ciphers only when neither
+  // hardware backend is available (e.g. insecure HTTP web preview).
+  const resolution = (async (): Promise<AesGcmBackend> => {
+    const expoBinding = getExpoAesBinding();
+    if (expoBinding) {
+      try {
+        const nativeKey = await expoBinding.AESEncryptionKey.import(keyBytes);
+        return { kind: "expo", key: nativeKey, binding: expoBinding };
+      } catch (error) {
+        devWarn(
+          "[EncryptionService] Native AES key import unavailable; falling back",
+          error,
+        );
+      }
+    }
+
+    const subtle = getSubtleCrypto();
+    if (subtle) {
+      try {
+        const webKey = await subtle.importKey(
+          "raw",
+          keyBytes,
+          { name: "AES-GCM" },
+          false,
+          ["encrypt", "decrypt"],
+        );
+        return { kind: "subtle", key: webKey, subtle };
+      } catch (error) {
+        devWarn(
+          "[EncryptionService] WebCrypto AES key import unavailable; falling back",
+          error,
+        );
+      }
+    }
+
+    return { kind: "noble", key: keyBytes };
+  })();
+
+  backendByKey.set(keyBytes, resolution);
+  return resolution;
+};
+
+const encryptWithBackend = async (
+  keyBytes: Uint8Array,
+  nonce: Uint8Array,
+  plaintextBytes: Uint8Array,
+): Promise<Uint8Array> => {
+  const backend = await resolveAesGcmBackend(keyBytes);
+  if (backend.kind === "expo") {
+    const sealed = await backend.binding.aesEncryptAsync(
+      plaintextBytes,
+      backend.key,
+      {
+        nonce: { bytes: nonce },
+      },
+    );
+    return sealed.ciphertext({ includeTag: true });
+  }
+  if (backend.kind === "subtle") {
+    const encrypted = await backend.subtle.encrypt(
+      { name: "AES-GCM", iv: nonce, tagLength: GCM_AUTH_TAG_BITS },
+      backend.key,
+      plaintextBytes,
+    );
+    return new Uint8Array(encrypted);
+  }
+  return gcm(backend.key, nonce).encrypt(plaintextBytes);
+};
+
+const decryptWithBackend = async (
+  keyBytes: Uint8Array,
+  nonce: Uint8Array,
+  cipherBytes: Uint8Array,
+): Promise<Uint8Array> => {
+  const backend = await resolveAesGcmBackend(keyBytes);
+  if (backend.kind === "expo") {
+    const sealed = backend.binding.AESSealedData.fromParts(
+      nonce,
+      cipherBytes,
+      GCM_AUTH_TAG_LENGTH,
+    );
+    return backend.binding.aesDecryptAsync(sealed, backend.key, {
+      output: "bytes",
+    });
+  }
+  if (backend.kind === "subtle") {
+    const decrypted = await backend.subtle.decrypt(
+      { name: "AES-GCM", iv: nonce, tagLength: GCM_AUTH_TAG_BITS },
+      backend.key,
+      cipherBytes,
+    );
+    return new Uint8Array(decrypted);
+  }
+  return gcm(backend.key, nonce).decrypt(cipherBytes);
+};
+
+const encodeUtf8 = (text: string): Uint8Array => {
+  try {
+    if (typeof TextEncoder !== "undefined") {
+      cachedEncoder = cachedEncoder ?? new TextEncoder();
+      return cachedEncoder.encode(text);
+    }
+  } catch {}
+  return utf8ToBytes(text);
+};
 
 const getKeyStorageName = (): string =>
   isWebRuntime() ? "web fallback key storage" : "SecureStore";
@@ -339,6 +609,7 @@ const readKeyProtectingIt = async (): Promise<string | null> => {
       "[EncryptionService] Staged key differs from stored key; leaving both",
     );
     otherStoredKey = staged;
+    cachedOtherKey = null;
     return stored;
   }
   if (
@@ -446,20 +717,21 @@ export const encryptString = async (plaintext: string): Promise<string> => {
     loadEncryptionKey(),
     getRandomBytes(ENCRYPTION_CONSTANTS.IV_LENGTH),
   ]);
-  const cipher = gcm(key, nonce).encrypt(utf8ToBytes(plaintext));
+  const cipher = await encryptWithBackend(key, nonce, encodeUtf8(plaintext));
   return `${ENCRYPTION_PREFIX}${bytesToHex(nonce)}:${bytesToHex(cipher)}`;
 };
 
-const decryptWithEitherKey = (
+const decryptWithEitherKey = async (
   key: Uint8Array,
   nonce: Uint8Array,
   cipher: Uint8Array,
-): Uint8Array => {
+): Promise<Uint8Array> => {
   try {
-    return gcm(key, nonce).decrypt(cipher);
+    return await decryptWithBackend(key, nonce, cipher);
   } catch (error) {
     if (otherStoredKey === null) throw error;
-    return gcm(decodeStoredKey(otherStoredKey), nonce).decrypt(cipher);
+    cachedOtherKey = cachedOtherKey ?? decodeStoredKey(otherStoredKey);
+    return decryptWithBackend(cachedOtherKey, nonce, cipher);
   }
 };
 
@@ -513,7 +785,7 @@ export const decryptString = async (payload: string): Promise<string> => {
   }
 
   try {
-    return decodeUtf8(decryptWithEitherKey(key, nonce, cipher));
+    return decodeUtf8(await decryptWithEitherKey(key, nonce, cipher));
   } catch (error) {
     const cause = error instanceof Error ? error : new Error(String(error));
     throw new EncryptionPayloadCorruptionError(

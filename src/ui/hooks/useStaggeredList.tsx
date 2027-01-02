@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { View } from "react-native";
+import type { ViewStyle } from "react-native";
 import Animated, {
   useAnimatedStyle,
   withTiming,
@@ -8,12 +10,15 @@ import Animated, {
   makeMutable,
 } from "react-native-reanimated";
 import type { SharedValue } from "react-native-reanimated";
-import type { ViewStyle } from "react-native";
 import { useMotionReduction } from "../../context/AccessibilityContext";
 import { SpringConfig, TimingConfig } from "../../utils/animations";
 
 // Maximum items we'll create shared values for
 const MAX_ITEMS = 50;
+const STATIC_VISIBLE_STYLE = {
+  opacity: 1,
+  transform: [{ translateX: 0 }],
+} as const;
 
 interface StaggeredSharedValuePool {
   opacities: SharedValue<number>[];
@@ -77,10 +82,10 @@ interface AnimatedListItemProps {
   children: ReactNode;
   opacity?: SharedValue<number> | undefined;
   translateX?: SharedValue<number> | undefined;
-  style?: ViewStyle;
+  style?: ViewStyle | undefined;
 }
 
-export function AnimatedListItem({
+function AnimatedListRow({
   children,
   opacity,
   translateX,
@@ -93,6 +98,22 @@ export function AnimatedListItem({
 
   return (
     <Animated.View style={[style, animatedStyle]}>{children}</Animated.View>
+  );
+}
+
+export function AnimatedListItem({
+  children,
+  opacity,
+  translateX,
+  style,
+}: AnimatedListItemProps) {
+  if (opacity === undefined && translateX === undefined) {
+    return <View style={[style, STATIC_VISIBLE_STYLE]}>{children}</View>;
+  }
+  return (
+    <AnimatedListRow opacity={opacity} translateX={translateX} style={style}>
+      {children}
+    </AnimatedListRow>
   );
 }
 

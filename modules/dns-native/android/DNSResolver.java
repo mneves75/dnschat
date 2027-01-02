@@ -937,6 +937,9 @@ public class DNSResolver {
     ) {
         return submitDnsAsync(operation, () -> {
             DNSError lastError = null;
+            // DatagramSocket.receive silently discards bytes past the buffer;
+            // size it for the largest DNS message and reuse across retries.
+            byte[] buffer = new byte[MAX_DNS_MESSAGE_BYTES];
             for (int attempt = 0; attempt < MAX_NATIVE_ATTEMPTS; attempt++) {
                 DatagramSocket socket = null;
                 try {
@@ -960,14 +963,11 @@ public class DNSResolver {
                     socket.send(packet);
                     requireQueryCanContinue(operation, deadlineNanos);
 
-                    // DatagramSocket.receive silently discards bytes past the buffer;
-                    // size it for the largest DNS message so oversized replies are
-                    // parsed rather than mistaken for malformed ones. Keep waiting
-                    // until deadline if a datagram fails validation (anti-spoofing).
-                    byte[] buffer = new byte[MAX_DNS_MESSAGE_BYTES];
+                    // Keep waiting until deadline if a datagram fails validation (anti-spoofing).
                     DatagramPacket responsePacket = new DatagramPacket(buffer, buffer.length);
                     List<String> txtRecords;
                     while (true) {
+                        responsePacket.setLength(buffer.length);
                         socket.setSoTimeout(remainingTimeoutMillis(deadlineNanos));
                         socket.receive(responsePacket);
                         requireQueryCanContinue(operation, deadlineNanos);
@@ -1060,23 +1060,33 @@ public class DNSResolver {
         if (fqdn == null || fqdn.isEmpty()) {
             throw new DNSError(DNSError.Type.QUERY_FAILED, "Query name cannot be empty");
         }
-        String[] labels = fqdn.split("\\.", -1);
-        List<byte[]> labelBytes = new ArrayList<>();
-        int totalLength = 1; // null terminator
+        int len = fqdn.length();
+        int totalLength = len + 2;
+        if (totalLength > MAX_QNAME_LENGTH) {
+            throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS query name exceeds 255 bytes");
+        }
 
-        for (String label : labels) {
-            if (label.isEmpty()) {
-                throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS label cannot be empty");
-            }
-            if (label.length() > DEFAULT_MAX_LABEL_LENGTH) {
-                throw new DNSError(
-                    DNSError.Type.QUERY_FAILED,
-                    "DNS label exceeds " + DEFAULT_MAX_LABEL_LENGTH + " bytes"
-                );
-            }
-            byte[] bytes = new byte[label.length()];
-            for (int i = 0; i < label.length(); i++) {
-                char ch = label.charAt(i);
+        byte[] out = new byte[totalLength];
+        int labelLenIndex = 0;
+        int outPos = 1;
+        int labelLength = 0;
+
+        for (int i = 0; i < len; i++) {
+            char ch = fqdn.charAt(i);
+            if (ch == '.') {
+                if (labelLength == 0) {
+                    throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS label cannot be empty");
+                }
+                if (labelLength > DEFAULT_MAX_LABEL_LENGTH) {
+                    throw new DNSError(
+                        DNSError.Type.QUERY_FAILED,
+                        "DNS label exceeds " + DEFAULT_MAX_LABEL_LENGTH + " bytes"
+                    );
+                }
+                out[labelLenIndex] = (byte) labelLength;
+                labelLenIndex = outPos++;
+                labelLength = 0;
+            } else {
                 boolean isValid =
                     (ch >= 'a' && ch <= 'z') ||
                     (ch >= '0' && ch <= '9') ||
@@ -1087,24 +1097,24 @@ public class DNSResolver {
                         "DNS label contains disallowed character"
                     );
                 }
-                bytes[i] = (byte) ch;
-            }
-
-            labelBytes.add(bytes);
-            totalLength += 1 + bytes.length;
-            if (totalLength > MAX_QNAME_LENGTH) {
-                throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS query name exceeds 255 bytes");
+                out[outPos++] = (byte) ch;
+                labelLength++;
             }
         }
 
-        ByteBuffer buffer = ByteBuffer.allocate(totalLength);
-        for (byte[] label : labelBytes) {
-            buffer.put((byte) (label.length & 0xFF));
-            buffer.put(label);
+        if (labelLength == 0) {
+            throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS label cannot be empty");
         }
-        buffer.put((byte) 0x00);
+        if (labelLength > DEFAULT_MAX_LABEL_LENGTH) {
+            throw new DNSError(
+                DNSError.Type.QUERY_FAILED,
+                "DNS label exceeds " + DEFAULT_MAX_LABEL_LENGTH + " bytes"
+            );
+        }
+        out[labelLenIndex] = (byte) labelLength;
+        out[outPos] = 0x00;
 
-        return buffer.array();
+        return out;
     }
 
     private String normalizeQueryName(String message) throws DNSError {
@@ -1117,33 +1127,102 @@ public class DNSResolver {
             throw new DNSError(DNSError.Type.QUERY_FAILED, "Query name cannot be empty");
         }
 
-        String[] labels = trimmed.split("\\.");
-        if (labels.length == 0) {
-            throw new DNSError(DNSError.Type.QUERY_FAILED, "Query name is invalid");
+        SanitizerConfig config = SANITIZER.get();
+        if (config.standardAsciiFastPath) {
+            if (config.isDefault() && DEFAULT_SANITIZER_NOTICE_EMITTED.compareAndSet(false, true)) {
+                Log.w(
+                    TAG,
+                    "Using default DNS sanitizer rules; ensure the JS bridge supplies shared constants early in app startup."
+                );
+            }
+            int len = trimmed.length();
+            if (len + 2 <= MAX_QNAME_LENGTH) {
+                boolean isCleanFqdn = true;
+                int labelLen = 0;
+                boolean prevDash = false;
+                char lastChar = 0;
+                for (int i = 0; i < len; i++) {
+                    char ch = trimmed.charAt(i);
+                    if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
+                        labelLen++;
+                        if (labelLen > config.maxLabelLength) {
+                            isCleanFqdn = false;
+                            break;
+                        }
+                        prevDash = false;
+                    } else if (ch == '-' && labelLen > 0 && !prevDash) {
+                        labelLen++;
+                        if (labelLen > config.maxLabelLength) {
+                            isCleanFqdn = false;
+                            break;
+                        }
+                        prevDash = true;
+                    } else if (ch == '.' && labelLen > 0 && !prevDash) {
+                        labelLen = 0;
+                        prevDash = false;
+                    } else {
+                        isCleanFqdn = false;
+                        break;
+                    }
+                    lastChar = ch;
+                }
+                if (isCleanFqdn && labelLen > 0 && lastChar != '-') {
+                    return trimmed;
+                }
+            }
         }
 
+        int len = trimmed.length();
         int totalLength = 1; // null terminator
-        StringBuilder normalized = new StringBuilder();
-        for (int i = 0; i < labels.length; i++) {
-            // Drop empty tokens (leading/trailing/consecutive dots) to match iOS
-            // split(separator: ".", omittingEmptySubsequences: true); sanitizeLabel("") throws.
-            if (labels[i].isEmpty()) {
+        StringBuilder normalized = new StringBuilder(len);
+        int start = 0;
+        for (int i = 0; i <= len; i++) {
+            if (i < len && trimmed.charAt(i) != '.') {
                 continue;
             }
-            String sanitized = sanitizeLabel(labels[i]);
+            // Drop empty tokens (leading/trailing/consecutive dots) to match iOS
+            // split(separator: ".", omittingEmptySubsequences: true); sanitizeLabel("") throws.
+            if (i > start) {
+                String sanitized = sanitizeLabel(trimmed.substring(start, i));
+                if (normalized.length() > 0) {
+                    normalized.append('.');
+                }
+                normalized.append(sanitized);
 
-            if (normalized.length() > 0) {
-                normalized.append('.');
+                totalLength += 1 + sanitized.length();
+                if (totalLength > MAX_QNAME_LENGTH) {
+                    throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS query name exceeds 255 characters");
+                }
             }
-            normalized.append(sanitized);
-
-            totalLength += 1 + sanitized.length();
-            if (totalLength > MAX_QNAME_LENGTH) {
-                throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS query name exceeds 255 characters");
-            }
+            start = i + 1;
         }
 
+        if (normalized.length() == 0) {
+            throw new DNSError(DNSError.Type.QUERY_FAILED, "Query name is invalid");
+        }
         return normalized.toString();
+    }
+
+    private static boolean isCleanStandardAsciiLabel(String value, int maxLabelLength) {
+        int len = value.length();
+        if (len == 0 || len > maxLabelLength) {
+            return false;
+        }
+        if (value.charAt(0) == '-' || value.charAt(len - 1) == '-') {
+            return false;
+        }
+        boolean prevDash = false;
+        for (int i = 0; i < len; i++) {
+            char ch = value.charAt(i);
+            if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
+                prevDash = false;
+            } else if (ch == '-' && !prevDash) {
+                prevDash = true;
+            } else {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Mirrors sanitizeDNSMessageReference from the TypeScript reference: fold diacritics,
@@ -1156,9 +1235,18 @@ public class DNSResolver {
                 "Using default DNS sanitizer rules; ensure the JS bridge supplies shared constants early in app startup."
             );
         }
+        if (rawLabel != null
+            && config.standardAsciiFastPath
+            && isCleanStandardAsciiLabel(rawLabel, config.maxLabelLength)) {
+            return rawLabel;
+        }
         String working = rawLabel == null ? "" : rawLabel.trim();
         if (working.isEmpty()) {
             throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS label cannot be empty");
+        }
+
+        if (config.standardAsciiFastPath && isCleanStandardAsciiLabel(working, config.maxLabelLength)) {
+            return working;
         }
 
         working = foldUnicode(working, config).toLowerCase(Locale.US);
@@ -1185,6 +1273,16 @@ public class DNSResolver {
     }
 
     private String foldUnicode(String value, SanitizerConfig config) {
+        boolean hasNonAscii = false;
+        for (int i = 0; i < value.length(); i++) {
+            if (value.charAt(i) >= 0x80) {
+                hasNonAscii = true;
+                break;
+            }
+        }
+        if (!hasNonAscii) {
+            return value;
+        }
         String normalized = Normalizer.normalize(value, config.normalizationForm);
         return config.combiningMarksPattern.matcher(normalized).replaceAll("");
     }
@@ -1194,7 +1292,6 @@ public class DNSResolver {
         int expectedTransactionId,
         String expectedQueryName
     ) throws Exception {
-        List<String> results = new ArrayList<>();
         if (data == null || data.length < 12) {
             throw new DNSError(
                 DNSError.Type.QUERY_FAILED,
@@ -1230,6 +1327,7 @@ public class DNSResolver {
         if (qdCount != EXPECTED_QDCOUNT) {
             throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS response QDCOUNT=" + qdCount);
         }
+        List<String> results = new ArrayList<>(Math.min(anCount, 64));
 
         int offset = 12;
         // Skip QNAME
@@ -1276,19 +1374,7 @@ public class DNSResolver {
                 if (rdLength == 0) {
                     throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS TXT RDATA is empty");
                 }
-
-                List<byte[]> strings = new ArrayList<>();
-                int p = offset;
-                while (p < end) {
-                    int txtLen = data[p] & 0xFF;
-                    p += 1;
-                    if (txtLen > end - p) {
-                        throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS TXT character-string truncated");
-                    }
-                    strings.add(Arrays.copyOfRange(data, p, p + txtLen));
-                    p += txtLen;
-                }
-                appendDecodedTxtStrings(strings, results);
+                appendDecodedTxtRdata(data, offset, end, results);
             }
 
             offset = end;
@@ -1316,27 +1402,85 @@ public class DNSResolver {
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
         );
 
-    private static void appendDecodedTxtStrings(List<byte[]> strings, List<String> results) throws DNSError {
-        byte[] carry = new byte[0];
+    private static void appendDecodedTxtRdata(
+        byte[] data,
+        int offset,
+        int end,
+        List<String> results
+    ) throws DNSError {
         java.nio.charset.CharsetDecoder decoder = UTF8_STRICT_DECODER.get();
-        for (int i = 0; i < strings.size(); i++) {
-            byte[] string = strings.get(i);
-            byte[] pending = new byte[carry.length + string.length];
-            System.arraycopy(carry, 0, pending, 0, carry.length);
-            System.arraycopy(string, 0, pending, carry.length, string.length);
-            int carryLength = i == strings.size() - 1 ? 0 : incompleteUtf8SuffixLength(pending);
-            int completeLength = pending.length - carryLength;
+        byte[] carry = null;
+        int carryLen = 0;
+        int p = offset;
+
+        while (p < end) {
+            int txtLen = data[p] & 0xFF;
+            p += 1;
+            if (txtLen > end - p) {
+                throw new DNSError(DNSError.Type.QUERY_FAILED, "DNS TXT character-string truncated");
+            }
+            int nextP = p + txtLen;
+            boolean isLast = nextP == end;
+
             String decoded;
-            try {
-                decoder.reset();
-                decoded = decoder.decode(ByteBuffer.wrap(pending, 0, completeLength)).toString();
-            } catch (CharacterCodingException e) {
-                throw invalidTxtUtf8();
+            if (carryLen == 0) {
+                boolean isAscii = true;
+                for (int k = p; k < nextP; k++) {
+                    if ((data[k] & 0x80) != 0) {
+                        isAscii = false;
+                        break;
+                    }
+                }
+                if (isAscii) {
+                    if (txtLen > 0) {
+                        results.add(new String(data, p, txtLen, StandardCharsets.US_ASCII));
+                    }
+                } else {
+                    int nextCarryLen = isLast ? 0 : incompleteUtf8SuffixLength(data, p, txtLen);
+                    int completeLen = txtLen - nextCarryLen;
+                    if (completeLen > 0) {
+                        try {
+                            decoder.reset();
+                            decoded = decoder.decode(ByteBuffer.wrap(data, p, completeLen)).toString();
+                        } catch (CharacterCodingException e) {
+                            throw invalidTxtUtf8();
+                        }
+                        if (!decoded.isEmpty()) {
+                            results.add(decoded);
+                        }
+                    }
+                    if (nextCarryLen > 0) {
+                        if (carry == null) {
+                            carry = new byte[4];
+                        }
+                        System.arraycopy(data, p + completeLen, carry, 0, nextCarryLen);
+                        carryLen = nextCarryLen;
+                    }
+                }
+            } else {
+                int pendingLen = carryLen + txtLen;
+                byte[] pending = new byte[pendingLen];
+                System.arraycopy(carry, 0, pending, 0, carryLen);
+                System.arraycopy(data, p, pending, carryLen, txtLen);
+                int nextCarryLen = isLast ? 0 : incompleteUtf8SuffixLength(pending, 0, pendingLen);
+                int completeLen = pendingLen - nextCarryLen;
+                if (completeLen > 0) {
+                    try {
+                        decoder.reset();
+                        decoded = decoder.decode(ByteBuffer.wrap(pending, 0, completeLen)).toString();
+                    } catch (CharacterCodingException e) {
+                        throw invalidTxtUtf8();
+                    }
+                    if (!decoded.isEmpty()) {
+                        results.add(decoded);
+                    }
+                }
+                if (nextCarryLen > 0) {
+                    System.arraycopy(pending, completeLen, carry, 0, nextCarryLen);
+                }
+                carryLen = nextCarryLen;
             }
-            if (!decoded.isEmpty()) {
-                results.add(decoded);
-            }
-            carry = Arrays.copyOfRange(pending, completeLength, pending.length);
+            p = nextP;
         }
     }
 
@@ -1345,14 +1489,18 @@ public class DNSResolver {
      * a valid sequence with more input; 0 when the bytes end on a sequence boundary.
      * An invalid lead byte yields 0, so strict decoding of the prefix rejects it.
      */
-    private static int incompleteUtf8SuffixLength(byte[] bytes) {
-        int index = bytes.length - 1;
+    private static int incompleteUtf8SuffixLength(byte[] bytes, int start, int length) {
+        if (length <= 0) {
+            return 0;
+        }
+        int end = start + length;
+        int index = end - 1;
         int continuationBytes = 0;
-        while (index >= 0 && continuationBytes < 3 && (bytes[index] & 0xC0) == 0x80) {
+        while (index >= start && continuationBytes < 3 && (bytes[index] & 0xC0) == 0x80) {
             index--;
             continuationBytes++;
         }
-        if (index < 0) {
+        if (index < start) {
             return 0;
         }
         int lead = bytes[index] & 0xFF;
@@ -1366,7 +1514,7 @@ public class DNSResolver {
         } else {
             sequenceLength = 1;
         }
-        int available = bytes.length - index;
+        int available = end - index;
         return available < sequenceLength ? available : 0;
     }
 
@@ -1388,7 +1536,7 @@ public class DNSResolver {
     }
 
     private NameParseResult readName(byte[] data, int offset) throws DNSError {
-        StringBuilder name = new StringBuilder();
+        StringBuilder name = new StringBuilder(64);
         int currentOffset = offset;
         int nextOffset = offset;
         boolean jumped = false;
@@ -1449,7 +1597,10 @@ public class DNSResolver {
                 int value = data[index] & 0xFF;
                 if (value >= 'A' && value <= 'Z') value += 'a' - 'A';
                 if (value == '.' || value == '\\' || value < 0x21 || value > 0x7E) {
-                    name.append('\\').append(String.format(Locale.ROOT, "%03d", value));
+                    name.append('\\')
+                        .append((char) ('0' + value / 100))
+                        .append((char) ('0' + (value / 10) % 10))
+                        .append((char) ('0' + value % 10));
                 } else {
                     name.append((char) value);
                 }
@@ -1515,6 +1666,7 @@ public class DNSResolver {
         final Normalizer.Form normalizationForm;
         final Set<String> allowedServers;
         final boolean defaultConfig;
+        final boolean standardAsciiFastPath;
 
         private SanitizerConfig(
             Pattern whitespacePattern,
@@ -1538,6 +1690,16 @@ public class DNSResolver {
             this.normalizationForm = normalizationForm;
             this.allowedServers = allowedServers;
             this.defaultConfig = defaultConfig;
+            this.standardAsciiFastPath =
+                defaultConfig ||
+                (normalizationForm == Normalizer.Form.NFKD
+                    && "-".equals(spaceReplacement)
+                    && "\\s+".equals(whitespacePattern.pattern())
+                    && "[^a-z0-9-]".equals(invalidCharsPattern.pattern())
+                    && "-{2,}".equals(dashCollapsePattern.pattern())
+                    && "^-+|-+$".equals(edgeDashesPattern.pattern())
+                    && ("\\p{M}+".equals(combiningMarksPattern.pattern())
+                        || COMBINING_MARKS_PATTERN.equals(combiningMarksPattern.pattern())));
         }
 
         static SanitizerConfig defaultInstance() {

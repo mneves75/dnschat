@@ -34,6 +34,15 @@ const MARKDOWN_LINK_PATTERN =
   /\[[^\]]+\]\((?:https:\/\/|mailto:)[^)]+\)|(?:https:\/\/|mailto:)\S+/i;
 
 const markdownStylesCache = new Map<string, SafeMarkdownStyle>();
+const textColorStyleCache = new Map<string, { color: string }>();
+
+function getCachedTextColorStyle(color: string): { color: string } {
+  const cached = textColorStyleCache.get(color);
+  if (cached) return cached;
+  const style = { color };
+  textColorStyleCache.set(color, style);
+  return style;
+}
 
 // The library gives list text a zero width basis, so in a bubble sized by its
 // content a list counts as empty and wraps letter by letter.
@@ -226,12 +235,11 @@ function MessageBubbleComponent({
   const actions = useMessageActions(message, visibleText);
   const colors = getBubbleColors(palette, message);
 
-  const markdownStyles = getMarkdownStyles(
-    colors.text,
-    palette,
-    typography,
-    bubbleMaxWidth,
-  );
+  const markdownStyles =
+    isUser || hasError
+      ? undefined
+      : getMarkdownStyles(colors.text, palette, typography, bubbleMaxWidth);
+  const textStyles = getCachedTextColorStyle(colors.text);
 
   // Links inside the reply must stay reachable one by one, so such a bubble is
   // not collapsed into a single accessibility element.
@@ -267,7 +275,7 @@ function MessageBubbleComponent({
       <MessageContent
         message={message}
         textColor={colors.text}
-        textStyles={{ color: colors.text }}
+        textStyles={textStyles}
         markdownStyles={markdownStyles}
         palette={palette}
         typography={typography}

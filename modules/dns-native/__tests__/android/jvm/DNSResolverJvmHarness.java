@@ -467,8 +467,15 @@ public final class DNSResolverJvmHarness {
                 serverSocket.receive(request);
                 int txId = ((payload[0] & 0xFF) << 8) | (payload[1] & 0xFF);
                 int wrongTxId = (txId ^ 0x55AA) & 0xFFFF;
+                // Send a short 12-byte wrong-TXID datagram before a longer valid response
+                // so DatagramPacket.setLength reset is exercised against truncation.
+                byte[] shortSpoofed = new byte[] {
+                    (byte) ((wrongTxId >> 8) & 0xFF), (byte) (wrongTxId & 0xFF),
+                    (byte) 0x81, (byte) 0x80, 0, 1, 0, 0, 0, 0, 0, 0
+                };
                 byte[] spoofed = dnsResponse(wrongTxId, queryName, new byte[][] { bytes(5, 'b', 'a', 'd', 'i', 'd') });
                 byte[] valid = dnsResponse(txId, queryName, new byte[][] { bytes(4, 'g', 'o', 'o', 'd') });
+                serverSocket.send(new DatagramPacket(shortSpoofed, shortSpoofed.length, request.getAddress(), request.getPort()));
                 serverSocket.send(new DatagramPacket(spoofed, spoofed.length, request.getAddress(), request.getPort()));
                 serverSocket.send(new DatagramPacket(valid, valid.length, request.getAddress(), request.getPort()));
             } catch (Exception ignored) {

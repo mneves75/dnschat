@@ -8,6 +8,10 @@ The format is based on Keep a Changelog, and this project follows Semantic Versi
 
 ### Changed
 
+- Moved at-rest AES-256-GCM encryption to hardware-accelerated, constant-time native backends (`expo-crypto` CryptoKit on iOS, Conscrypt/JCA on Android, WebCrypto `crypto.subtle` on secure web origins) with cached imported keys and LUT-based hex/UTF-8 encoding, preserving full `enc:v1:` interoperability and `@noble/ciphers` fallback.
+- Replaced double-pass JS DNS wire decoding with a single-pass validator/decoder, added an O(1) UDP response header anti-spoofing pre-filter before full packet decode, and removed per-record regex allocation from TXT multipart assembly and response sanitization.
+- Eliminated per-query `NSRegularExpression` compilation and duplicate normalization in iOS `DNSResolver.swift`, added clean-ASCII fast paths and direct byte-slice encoding/UTF-8 decoding in both iOS and Android native resolvers, and fixed Android UDP `DatagramPacket.setLength` reset after dropping short spoofed datagrams.
+- Removed the per-key `JSON.parse` reviver from chat loading, flattened i18n lookup tables with stable per-locale context values, stabilized `SafeMarkdown`'s `onLinkPress` handler, avoided unnecessary Markdown/worklet work on non-Markdown bubbles and overflow list rows, and replaced `date-fns` `compareDesc` sorting in the chat list with direct numeric timestamp comparison.
 - Updated the CodeQL workflow actions to v4.39.7.
 - Moved the property tests to `fast-check` 5. Its `assert` returns a promise, so
   every property is now awaited; an unawaited one passes without being checked.

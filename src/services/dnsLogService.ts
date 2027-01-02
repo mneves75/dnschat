@@ -78,6 +78,9 @@ const REDACTED_VALUE_PATTERN = new RegExp(
   `^(?:redacted|${LEGACY_DIGEST}) len:\\d+$`,
 );
 
+const toEpochMs = (value: Date | string | number): number =>
+  value instanceof Date ? value.getTime() : new Date(value).getTime();
+
 const stripLegacyDigests = (value: string): string =>
   value.replace(LEGACY_DIGEST_PATTERN, "redacted len:$1");
 
@@ -415,9 +418,7 @@ export class DNSLogService {
       ),
     ]
       .sort(
-        (left, right) =>
-          new Date(right.startTime).getTime() -
-          new Date(left.startTime).getTime(),
+        (left, right) => toEpochMs(right.startTime) - toEpochMs(left.startTime),
       )
       .slice(0, MAX_LOGS);
   }
@@ -930,6 +931,9 @@ export class DNSLogService {
   }
 
   static getLogs(): DNSQueryLog[] {
+    if (this.activeQueryLogs.size === 0) {
+      return [...this.queryLogs];
+    }
     const activeLogs = Array.from(this.activeQueryLogs.values())
       .sort(
         (left, right) => right.startTime.getTime() - left.startTime.getTime(),
@@ -985,22 +989,22 @@ export class DNSLogService {
    * PERFORMANCE FIX: Use more efficient cleanup with early termination
    */
   static async cleanupOldLogs(): Promise<void> {
-    const thirtyDaysAgo = new Date(
-      Date.now() - LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000,
-    );
+    const cutoffMs = Date.now() - LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000;
     const changed = await this.enqueuePersistentMutation(() => {
+      let write = 0;
       let removedCount = 0;
-      for (let i = this.queryLogs.length - 1; i >= 0; i--) {
+      for (let i = 0; i < this.queryLogs.length; i++) {
         const log = this.queryLogs[i];
         if (!log) {
           continue;
         }
-        const logDate = new Date(log.startTime);
-        if (logDate <= thirtyDaysAgo) {
-          this.queryLogs.splice(i, 1);
+        if (toEpochMs(log.startTime) <= cutoffMs) {
           removedCount++;
+        } else {
+          this.queryLogs[write++] = log;
         }
       }
+      this.queryLogs.length = write;
 
       if (removedCount > 0) {
         devLog(

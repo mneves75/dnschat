@@ -211,15 +211,19 @@ The 2026-09-15 pre-production review (4.4.5) closed these gaps:
   to detect DNS tunneling. On a managed or filtered network the app can be
   blocked outright, and the traffic may be attributed to the user's device as
   suspicious. Treat a blocked resolver as an expected failure mode, not a defect.
-- Chat history is encrypted with AES-256-GCM implemented in JavaScript
-  (`@noble/ciphers`), whose own documentation notes that its table-driven AES
-  leaks access timings and that constant-time behaviour is not achievable in
-  JavaScript. That is accepted here because the threat model is offline access
-  to device storage, not a local timing side channel. Every payload uses a fresh
-  random nonce from a hard-failing CSPRNG; there is deliberately no code path
-  that can produce a constant key or nonce. There is currently no key rotation
-  or keyset version (OWASP MASWE-0015): a compromised key stays valid for the
-  lifetime of the install, and rotating it would require re-encrypting history.
+- Chat history is encrypted with AES-256-GCM. Native builds prefer
+  hardware-accelerated, constant-time AES-256-GCM off the JavaScript thread via
+  `expo-crypto` (Apple CryptoKit on iOS, Conscrypt/JCA on Android), and secure
+  web contexts prefer WebCrypto (`crypto.subtle`). Pure-JavaScript
+  `@noble/ciphers` remains as a compatibility fallback when hardware AES-GCM is
+  unavailable; its documentation notes that table-driven JS AES is not
+  constant-time, which is accepted for that fallback because the threat model is
+  offline access to device storage rather than a local timing side channel.
+  Every payload uses a fresh random nonce from a hard-failing CSPRNG; there is
+  deliberately no code path that can produce a constant key or nonce. There is
+  currently no key rotation or keyset version (OWASP MASWE-0015): a compromised
+  key stays valid for the lifetime of the install, and rotating it would require
+  re-encrypting history.
 - The static marketing site uses a restrictive meta-delivered CSP. The CSP
   standard ignores `frame-ancestors` in a meta element, and the current Pages
   deployment does not set a response-header policy. The site therefore exposes

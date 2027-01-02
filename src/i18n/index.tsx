@@ -20,24 +20,33 @@ export type MessageKey = Exclude<NestedKeys<Messages>, "">;
 
 export type TranslationParams = Record<string, string | number>;
 
-// Use type assertion for dictionaries since translation values differ between languages
-// but structure (keys) must match. This is a common i18n pattern.
-const dictionaries = {
-  "en-US": enUS,
-  "pt-BR": ptBR,
-} as unknown as Record<SupportedLocale, Messages>;
-
-const getMessage = (
-  messages: Messages,
-  key: MessageKey,
-): string | undefined => {
-  return key.split(".").reduce<unknown>((acc, segment) => {
-    if (acc && typeof acc === "object") {
-      return (acc as Record<string, unknown>)[segment];
+const flattenMessages = (
+  source: Record<string, unknown>,
+  target: Map<string, string>,
+  prefix = "",
+): void => {
+  for (const key of Object.keys(source)) {
+    const value = source[key];
+    const fullKey = prefix ? `${prefix}.${key}` : key;
+    if (typeof value === "string") {
+      target.set(fullKey, value);
+    } else if (value && typeof value === "object") {
+      flattenMessages(value as Record<string, unknown>, target, fullKey);
     }
-    return undefined;
-  }, messages) as string | undefined;
+  }
 };
+
+const buildFlatDictionary = (messages: Messages): Map<string, string> => {
+  const flat = new Map<string, string>();
+  flattenMessages(messages as unknown as Record<string, unknown>, flat);
+  return flat;
+};
+
+const flatDictionaries: Record<SupportedLocale, Map<string, string>> = {
+  "en-US": buildFlatDictionary(enUS),
+  "pt-BR": buildFlatDictionary(ptBR as unknown as Messages),
+};
+const fallbackFlatDictionary = flatDictionaries["en-US"];
 
 const formatMessage = (message: string, params?: TranslationParams): string => {
   if (!params) {
@@ -55,29 +64,44 @@ type I18nValue = {
   t: (key: MessageKey, params?: TranslationParams) => string;
 };
 
+const createTranslateFn = (
+  locale: SupportedLocale,
+  warnOnMissing: boolean,
+): I18nValue["t"] => {
+  const dictionary = flatDictionaries[locale] ?? fallbackFlatDictionary;
+  return (key: MessageKey, params?: TranslationParams) => {
+    const message = dictionary.get(key) ?? fallbackFlatDictionary.get(key);
+    if (typeof message !== "string") {
+      if (warnOnMissing) {
+        devWarn(`[i18n] Missing translation for key: ${key}`);
+      }
+      return key;
+    }
+    return formatMessage(message, params);
+  };
+};
+
+// Module-scoped cached context values per locale: keeps `t` identity stable
+// across renders (preventing SafeMarkdown/AstRenderer rebuilds) and stops
+// non-locale SettingsContext updates from cascading re-renders to every
+// `useTranslation()` consumer via Object.is(prev, next) bailout.
+const cachedI18nValues: Record<SupportedLocale, I18nValue> = {
+  "en-US": { locale: "en-US", t: createTranslateFn("en-US", true) },
+  "pt-BR": { locale: "pt-BR", t: createTranslateFn("pt-BR", true) },
+};
+
+const cachedTranslators: Record<SupportedLocale, I18nValue["t"]> = {
+  "en-US": createTranslateFn("en-US", false),
+  "pt-BR": createTranslateFn("pt-BR", false),
+};
+
 const I18nContext = React.createContext<I18nValue | undefined>(undefined);
 
 export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const { locale } = useSettings();
-
-  const activeLocale = locale;
-  const fallback = enUS;
-  const dictionary = dictionaries[activeLocale] ?? fallback;
-  const translate = (key: MessageKey, params?: TranslationParams) => {
-    const message = getMessage(dictionary, key) ?? getMessage(fallback, key);
-    if (typeof message !== "string") {
-      devWarn(`[i18n] Missing translation for key: ${key}`);
-      return key;
-    }
-    return formatMessage(message, params);
-  };
-
-  const value: I18nValue = {
-    locale: activeLocale,
-    t: translate,
-  };
+  const value = cachedI18nValues[locale] ?? cachedI18nValues["en-US"];
 
   return <I18nContext value={value}>{children}</I18nContext>;
 };
@@ -92,15 +116,5 @@ export const useI18n = () => {
 
 export const useTranslation = () => useI18n();
 
-export const createTranslator = (locale: SupportedLocale) => {
-  const fallback = enUS;
-  const dictionary = dictionaries[locale] ?? fallback;
-
-  return (key: MessageKey, params?: TranslationParams) => {
-    const message = getMessage(dictionary, key) ?? getMessage(fallback, key);
-    if (typeof message !== "string") {
-      return key;
-    }
-    return formatMessage(message, params);
-  };
-};
+export const createTranslator = (locale: SupportedLocale) =>
+  cachedTranslators[locale] ?? cachedTranslators["en-US"];

@@ -4,6 +4,7 @@ import {
   decodeDnsPacket,
   encodeTxtDnsQuery,
   extractTxtRecordsFromDecodedResponse,
+  matchesUdpResponseHeader,
   readTcpFrameLength,
   validateDecodedDnsResponseForTxt,
   type BufferFactory,
@@ -400,6 +401,86 @@ describe("DNS wire helpers", () => {
           Buffer.from([0x62, 0xc3]),
         ]),
       ).toEqual(["a\ufffd(b\ufffd"]);
+    });
+  });
+
+  describe("UDP header anti-spoofing pre-filter and single-pass TXT edge cases", () => {
+    it("accepts a valid TXT response header and rejects malformed/spoofed headers in O(1)", () => {
+      const valid = Buffer.from([
+        0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+      ]);
+      expect(matchesUdpResponseHeader(valid, 0x1234)).toBe(true);
+      expect(matchesUdpResponseHeader(valid.subarray(0, 11), 0x1234)).toBe(
+        false,
+      );
+      expect(matchesUdpResponseHeader(valid, 0x1235)).toBe(false);
+
+      const queryFlag = Buffer.from(valid);
+      queryFlag[2] = 0x01; // QR=0
+      expect(matchesUdpResponseHeader(queryFlag, 0x1234)).toBe(false);
+
+      const badOpcode = Buffer.from(valid);
+      badOpcode[2] = 0x89; // opcode=1
+      expect(matchesUdpResponseHeader(badOpcode, 0x1234)).toBe(false);
+
+      const truncated = Buffer.from(valid);
+      truncated[2] = 0x83; // TC=1
+      expect(matchesUdpResponseHeader(truncated, 0x1234)).toBe(false);
+
+      const nxdomain = Buffer.from(valid);
+      nxdomain[3] = 0x83; // RCODE=3
+      expect(matchesUdpResponseHeader(nxdomain, 0x1234)).toBe(false);
+
+      const zeroAnswers = Buffer.from(valid);
+      zeroAnswers[7] = 0x00; // ANCOUNT=0
+      expect(matchesUdpResponseHeader(zeroAnswers, 0x1234)).toBe(false);
+
+      const twoQuestions = Buffer.from(valid);
+      twoQuestions[5] = 0x02; // QDCOUNT=2
+      expect(matchesUdpResponseHeader(twoQuestions, 0x1234)).toBe(false);
+    });
+
+    it("decodes 64 compressed TXT answers and rejects truncated TXT character-strings", () => {
+      const qName = "hello.llm.pieter.com";
+      const packet = dns.encode({
+        id: 0x4242,
+        type: "response",
+        flags: 0x8180,
+        questions: [{ type: "TXT", class: "IN", name: qName }],
+        answers: Array.from({ length: 64 }, (_, i) => ({
+          type: "TXT",
+          class: "IN",
+          name: qName,
+          ttl: 60,
+          data: [Buffer.from(`${i + 1}/64:part-${i + 1}`)],
+        })),
+      } as unknown as Parameters<typeof dns.encode>[0]);
+
+      const decoded = decodeDnsPacket(new Uint8Array(packet), bufferFactory);
+      const records = extractTxtRecordsFromDecodedResponse(
+        decoded,
+        {
+          expectedQueryId: 0x4242,
+          expectedQueryName: qName,
+          expectedPort: 53,
+          expectedServer: "llm.pieter.com",
+        },
+        bufferFactory,
+      );
+      expect(records).toHaveLength(64);
+      expect(records[0]).toBe("1/64:part-1");
+      expect(records[63]).toBe("64/64:part-64");
+
+      // Truncated TXT character-string (declared length 10 inside 3-byte RDATA).
+      const query = Buffer.from(encodeTxtDnsQuery("hello.ch.at", 1111));
+      query.writeUInt16BE(0x8100, 2);
+      query.writeUInt16BE(1, 6);
+      const badTxt = Buffer.from([
+        0xc0, 12, 0, 16, 0, 1, 0, 0, 0, 0, 0, 3, 10, 111, 107,
+      ]);
+      expect(() =>
+        decodeDnsPacket(Buffer.concat([query, badTxt]), bufferFactory),
+      ).toThrow("Buffer overflow");
     });
   });
 });

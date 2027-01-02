@@ -13,7 +13,7 @@ interface MessageContentProps {
   message: Message;
   textColor: string;
   textStyles: StyleProp<TextStyle>;
-  markdownStyles: SafeMarkdownStyle;
+  markdownStyles?: SafeMarkdownStyle | undefined;
   palette: IMessagePalette;
   typography: TypographyScale;
 }
@@ -64,7 +64,9 @@ export function MessageContent({
           {displayContent}
         </Text>
       ) : (
-        <SafeMarkdown style={markdownStyles}>{displayContent}</SafeMarkdown>
+        <SafeMarkdown {...(markdownStyles ? { style: markdownStyles } : {})}>
+          {displayContent}
+        </SafeMarkdown>
       )}
 
       {/* Loading indicator for sending messages */}

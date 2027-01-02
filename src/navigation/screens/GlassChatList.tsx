@@ -39,7 +39,7 @@ import { PressableRipple } from "../../components/PressableRipple";
 import { TrashIcon } from "../../components/icons/TrashIcon";
 import { PlusIcon } from "../../components/icons/PlusIcon";
 import { ChevronIcon } from "../../components/icons/ChevronIcon";
-import { compareDesc, formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
 import { useTranslation } from "../../i18n";
 import { useImessagePalette } from "../../ui/theme/imessagePalette";
 import { useTypography } from "../../ui/hooks/useTypography";
@@ -69,6 +69,31 @@ import { appAlert } from "../../utils/appAlert";
 // Replies can reach 16k characters. Layout truncates to one line, so only a
 // short prefix is worth measuring.
 const MAX_PREVIEW_CHARS = 240;
+
+const toEpochMs = (value: Date | string | number): number =>
+  value instanceof Date ? value.getTime() : new Date(value).getTime();
+
+function sortChatsByUpdatedDesc(chats: Chat[]): Chat[] {
+  if (chats.length <= 1) {
+    return chats;
+  }
+  let alreadySorted = true;
+  let prevMs = toEpochMs(chats[0]!.updatedAt);
+  for (let i = 1; i < chats.length; i++) {
+    const currMs = toEpochMs(chats[i]!.updatedAt);
+    if (currMs > prevMs) {
+      alreadySorted = false;
+      break;
+    }
+    prevMs = currMs;
+  }
+  if (alreadySorted) {
+    return chats;
+  }
+  return [...chats].sort(
+    (a, b) => toEpochMs(b.updatedAt) - toEpochMs(a.updatedAt),
+  );
+}
 
 interface ChatItemProps {
   chat: Chat;
@@ -615,9 +640,7 @@ export function GlassChatList() {
         <Animated.View style={animatedStyle}>
           <NewConversationSection onPress={handleNewChat} busy={creating} />
           <RecentChatsSection
-            chats={[...chats].sort((a, b) =>
-              compareDesc(a.updatedAt, b.updatedAt),
-            )}
+            chats={sortChatsByUpdatedDesc(chats)}
             showSkeleton={showSkeleton}
             opacities={opacities}
             translates={translates}

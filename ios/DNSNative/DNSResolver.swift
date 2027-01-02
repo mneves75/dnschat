@@ -850,26 +850,44 @@ final class DNSResolver: NSObject {
     }
 
     private func encodeDomainName(_ domain: String) throws -> Data {
-        var data = Data()
-        let normalizedDomain = try normalizeQueryName(domain)
-        let components = normalizedDomain.split(separator: ".", omittingEmptySubsequences: true)
-
-        guard !components.isEmpty else {
+        guard !domain.isEmpty else {
             throw DNSError.queryFailed("Query name is invalid")
         }
-
-        for component in components {
-            let label = String(component)
-            if label.utf8.count > DNSResolver.maxLabelLength {
-                throw DNSError.queryFailed("DNS label exceeds 63 characters")
-            }
-            guard let componentData = label.data(using: .utf8) else {
-                throw DNSError.queryFailed("Failed to encode DNS label")
-            }
-            data.append(UInt8(componentData.count))
-            data.append(componentData)
+        let utf8 = Array(domain.utf8)
+        let totalLength = utf8.count + 2
+        guard totalLength <= DNSResolver.maxQNameLength else {
+            throw DNSError.queryFailed("DNS query name exceeds 255 characters")
         }
-        
+
+        var data = Data()
+        data.reserveCapacity(totalLength)
+
+        var labelStart = 0
+        for i in 0...utf8.count {
+            let isEnd = i == utf8.count
+            if isEnd || utf8[i] == 46 {
+                let labelLength = i - labelStart
+                guard labelLength > 0 else {
+                    throw DNSError.queryFailed("Query name is invalid")
+                }
+                guard labelLength <= DNSResolver.maxLabelLength else {
+                    throw DNSError.queryFailed("DNS label exceeds 63 characters")
+                }
+                data.append(UInt8(labelLength))
+                data.append(contentsOf: utf8[labelStart..<i])
+                labelStart = i + 1
+            } else {
+                let byte = utf8[i]
+                let isValid =
+                    (byte >= 97 && byte <= 122) ||
+                    (byte >= 48 && byte <= 57) ||
+                    byte == 45
+                guard isValid else {
+                    throw DNSError.queryFailed("DNS label contains disallowed character")
+                }
+            }
+        }
+
         data.append(0x00) // Null terminator
         return data
     }
@@ -913,6 +931,7 @@ final class DNSResolver: NSObject {
         if qdCount != Self.expectedQDCount {
             throw DNSError.queryFailed("DNS response QDCOUNT=\(qdCount)")
         }
+        results.reserveCapacity(anCount)
 
         var offset = 12
         // Skip QNAME
@@ -957,22 +976,48 @@ final class DNSResolver: NSObject {
                     throw DNSError.queryFailed("DNS TXT RDATA is empty")
                 }
 
-                var characterStrings: [ArraySlice<UInt8>] = []
-                var p = offset
-                while p < end {
-                    let txtLen = Int(bytes[p])
-                    p += 1
-                    guard txtLen <= end - p else {
-                        throw DNSError.queryFailed("DNS TXT character-string truncated")
+                let firstLen = Int(bytes[offset])
+                if 1 + firstLen == rdLength {
+                    // Single character-string fast path: native Swift ASCII decode (zero ObjC bridge)
+                    // with strict Foundation UTF-8 fallback when any high-bit byte is present.
+                    let slice = bytes[(offset + 1)..<end]
+                    if !slice.isEmpty {
+                        var isAscii = true
+                        for b in slice {
+                            if b >= 0x80 {
+                                isAscii = false
+                                break
+                            }
+                        }
+                        if isAscii {
+                            results.append(String(decoding: slice, as: UTF8.self))
+                        } else {
+                            guard let decoded = String(bytes: slice, encoding: .utf8) else {
+                                throw DNSError.queryFailed("DNS TXT character-string is not valid UTF-8")
+                            }
+                            if !decoded.isEmpty {
+                                results.append(decoded)
+                            }
+                        }
                     }
-                    characterStrings.append(bytes[p..<(p + txtLen)])
-                    p += txtLen
-                }
-                guard let recordResults = decodeTXTCharacterStrings(characterStrings) else {
-                    throw DNSError.queryFailed("DNS TXT character-string is not valid UTF-8")
-                }
+                } else {
+                    var characterStrings: [ArraySlice<UInt8>] = []
+                    var p = offset
+                    while p < end {
+                        let txtLen = Int(bytes[p])
+                        p += 1
+                        guard txtLen <= end - p else {
+                            throw DNSError.queryFailed("DNS TXT character-string truncated")
+                        }
+                        characterStrings.append(bytes[p..<(p + txtLen)])
+                        p += txtLen
+                    }
+                    guard let recordResults = decodeTXTCharacterStrings(characterStrings) else {
+                        throw DNSError.queryFailed("DNS TXT character-string is not valid UTF-8")
+                    }
 
-                results.append(contentsOf: recordResults)
+                    results.append(contentsOf: recordResults)
+                }
             }
             offset = end
         }
@@ -980,7 +1025,8 @@ final class DNSResolver: NSObject {
     }
 
     private func readName(bytes: [UInt8], offset: Int) throws -> (String, Int) {
-        var labels: [String] = []
+        var output: [UInt8] = []
+        output.reserveCapacity(64)
         var currentOffset = offset
         var nextOffset = offset
         var jumped = false
@@ -1031,24 +1077,27 @@ final class DNSResolver: NSObject {
             guard expandedLength <= Self.maxQNameLength else {
                 throw DNSError.queryFailed("DNS response name exceeds 255 bytes")
             }
-            let labelBytes = bytes[currentOffset..<(currentOffset + len)]
+            if !output.isEmpty {
+                output.append(46) // '.'
+            }
             // Preserve label boundaries and arbitrary octets in DNS presentation
             // form. Only ASCII A-Z is case-insensitive on the wire.
-            var encodedLabel: [UInt8] = []
-            encodedLabel.reserveCapacity(labelBytes.count)
-            for byte in labelBytes {
-                let folded = (65...90).contains(byte) ? byte + 32 : byte
+            let labelEnd = currentOffset + len
+            var idx = currentOffset
+            while idx < labelEnd {
+                let byte = bytes[idx]
+                let folded = (byte >= 65 && byte <= 90) ? byte + 32 : byte
                 if folded == 46 || folded == 92 || folded < 0x21 || folded > 0x7E {
-                    encodedLabel.append(92) // '\'
-                    encodedLabel.append(48 + folded / 100)
-                    encodedLabel.append(48 + (folded / 10) % 10)
-                    encodedLabel.append(48 + folded % 10)
+                    output.append(92) // '\'
+                    output.append(48 + folded / 100)
+                    output.append(48 + (folded / 10) % 10)
+                    output.append(48 + folded % 10)
                 } else {
-                    encodedLabel.append(folded)
+                    output.append(folded)
                 }
+                idx += 1
             }
-            labels.append(String(decoding: encodedLabel, as: UTF8.self))
-            currentOffset += len
+            currentOffset = labelEnd
             if !jumped {
                 nextOffset = currentOffset
             }
@@ -1058,14 +1107,49 @@ final class DNSResolver: NSObject {
             throw DNSError.queryFailed("DNS response name truncated")
         }
 
-        let name = labels.joined(separator: ".")
-        return (name, nextOffset)
+        return (String(decoding: output, as: UTF8.self), nextOffset)
     }
 
     // MARK: - Sanitization helpers
 
     /// Enforces the exact same DNS label sanitization contract as the JS reference implementation.
     private func normalizeQueryName(_ rawValue: String) throws -> String {
+        // Fast path: already-normalized clean ASCII FQDN (avoids Foundation ObjC trimming/split).
+        let utf8 = rawValue.utf8
+        if !utf8.isEmpty && utf8.count + 2 <= DNSResolver.maxQNameLength {
+            var isCleanFqdn = true
+            var labelLen = 0
+            var prevDash = false
+            var lastByte: UInt8 = 0
+            for byte in utf8 {
+                if (byte >= 97 && byte <= 122) || (byte >= 48 && byte <= 57) {
+                    labelLen += 1
+                    if labelLen > DNSResolver.maxLabelLength {
+                        isCleanFqdn = false
+                        break
+                    }
+                    prevDash = false
+                } else if byte == 45 && labelLen > 0 && !prevDash {
+                    labelLen += 1
+                    if labelLen > DNSResolver.maxLabelLength {
+                        isCleanFqdn = false
+                        break
+                    }
+                    prevDash = true
+                } else if byte == 46 && labelLen > 0 && !prevDash {
+                    labelLen = 0
+                    prevDash = false
+                } else {
+                    isCleanFqdn = false
+                    break
+                }
+                lastByte = byte
+            }
+            if isCleanFqdn && labelLen > 0 && lastByte != 45 {
+                return rawValue
+            }
+        }
+
         let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             throw DNSError.queryFailed("Query name cannot be empty")
@@ -1084,7 +1168,7 @@ final class DNSResolver: NSObject {
         for label in labels {
             let sanitized = try sanitizeLabel(label)
             normalizedLabels.append(sanitized)
-            totalLength += sanitized.count + 1
+            totalLength += sanitized.utf8.count + 1
             if totalLength > DNSResolver.maxQNameLength {
                 throw DNSError.queryFailed("DNS query name exceeds 255 characters")
             }
@@ -1096,23 +1180,93 @@ final class DNSResolver: NSObject {
     /// Mirrors sanitizeDNSMessageReference from the TypeScript implementation so all platforms agree.
     /// Steps: Unicode NFKD decomposition → strip combining marks → lowercase ASCII + dash rules.
     private func sanitizeLabel(_ rawLabel: Substring) throws -> String {
-        let asciiFolded = foldUnicode(String(rawLabel))
-        var label = asciiFolded.lowercased()
+        // Fast path: already-normalized ASCII RFC 1035 label (no ICU/regex work).
+        let rawUtf8 = rawLabel.utf8
+        if !rawUtf8.isEmpty && rawUtf8.count <= DNSResolver.maxLabelLength {
+            var isClean = true
+            var prevDash = false
+            var isFirst = true
+            var lastByte: UInt8 = 0
+            for byte in rawUtf8 {
+                if (byte >= 97 && byte <= 122) || (byte >= 48 && byte <= 57) {
+                    prevDash = false
+                } else if byte == 45 && !isFirst && !prevDash {
+                    prevDash = true
+                } else {
+                    isClean = false
+                    break
+                }
+                isFirst = false
+                lastByte = byte
+            }
+            if isClean && lastByte != 45 {
+                return String(rawLabel)
+            }
+        }
 
-        label = label.replacingOccurrences(of: "\\s+", with: "-", options: .regularExpression)
-        label = label.replacingOccurrences(of: "[^a-z0-9-]", with: "", options: .regularExpression)
-        label = label.replacingOccurrences(of: "-{2,}", with: "-", options: .regularExpression)
-        label = label.replacingOccurrences(of: "^-+|-+$", with: "", options: .regularExpression)
+        var hasNonAscii = false
+        for byte in rawUtf8 {
+            if byte >= 0x80 {
+                hasNonAscii = true
+                break
+            }
+        }
 
-        guard !label.isEmpty else {
+        // Single-pass state machine equivalent to:
+        // NFKD -> strip \p{M}+ -> lowercase -> s/\s+/-/g -> s/[^a-z0-9-]//g -> s/-{2,}/-/g -> s/^-+|-+$//g
+        var output: [UInt8] = []
+        output.reserveCapacity(min(rawUtf8.count, DNSResolver.maxLabelLength))
+        var pendingDash = false
+
+        if !hasNonAscii {
+            for byte in rawUtf8 {
+                if (byte >= 97 && byte <= 122) || (byte >= 48 && byte <= 57) {
+                    if pendingDash && !output.isEmpty {
+                        output.append(45)
+                    }
+                    pendingDash = false
+                    output.append(byte)
+                } else if byte >= 65 && byte <= 90 {
+                    if pendingDash && !output.isEmpty {
+                        output.append(45)
+                    }
+                    pendingDash = false
+                    output.append(byte + 32)
+                } else if byte == 45 || byte == 32 || (byte >= 9 && byte <= 13) {
+                    pendingDash = true
+                }
+            }
+        } else {
+            let folded = foldUnicode(String(rawLabel))
+            for scalar in folded.unicodeScalars {
+                let v = scalar.value
+                if (v >= 97 && v <= 122) || (v >= 48 && v <= 57) {
+                    if pendingDash && !output.isEmpty {
+                        output.append(45)
+                    }
+                    pendingDash = false
+                    output.append(UInt8(v))
+                } else if v >= 65 && v <= 90 {
+                    if pendingDash && !output.isEmpty {
+                        output.append(45)
+                    }
+                    pendingDash = false
+                    output.append(UInt8(v + 32))
+                } else if v == 45 || scalar.properties.isWhitespace {
+                    pendingDash = true
+                }
+            }
+        }
+
+        guard !output.isEmpty else {
             throw DNSError.queryFailed("DNS label must contain at least one alphanumeric character after sanitization")
         }
 
-        if label.count > DNSResolver.maxLabelLength {
+        if output.count > DNSResolver.maxLabelLength {
             throw DNSError.queryFailed("DNS label exceeds 63 characters after sanitization")
         }
 
-        return label
+        return String(decoding: output, as: UTF8.self)
     }
 
     private func foldUnicode(_ value: String) -> String {
@@ -1408,17 +1562,37 @@ private func withDeadline<T>(
 /// of the RR, reject the answer. Mirrors appendDecodedTxtStrings in DNSResolver.java.
 private func decodeTXTCharacterStrings(_ strings: [ArraySlice<UInt8>]) -> [String]? {
     var results: [String] = []
+    results.reserveCapacity(strings.count)
     var carry: [UInt8] = []
     for (index, string) in strings.enumerated() {
-        let pending = carry + string
-        let carryLength = index == strings.count - 1 ? 0 : incompleteUTF8SuffixLength(pending)
-        guard let decoded = String(bytes: pending[..<(pending.count - carryLength)], encoding: .utf8) else {
-            return nil
+        let isLast = index == strings.count - 1
+        if carry.isEmpty {
+            let carryLength = isLast ? 0 : incompleteUTF8SuffixLength(string)
+            let completeEnd = string.endIndex - carryLength
+            guard let decoded = String(bytes: string[string.startIndex..<completeEnd], encoding: .utf8) else {
+                return nil
+            }
+            if !decoded.isEmpty {
+                results.append(decoded)
+            }
+            if carryLength > 0 {
+                carry = Array(string[completeEnd..<string.endIndex])
+            }
+        } else {
+            var pending: [UInt8] = []
+            pending.reserveCapacity(carry.count + string.count)
+            pending.append(contentsOf: carry)
+            pending.append(contentsOf: string)
+            let carryLength = isLast ? 0 : incompleteUTF8SuffixLength(pending[...])
+            let completeEnd = pending.count - carryLength
+            guard let decoded = String(bytes: pending[..<completeEnd], encoding: .utf8) else {
+                return nil
+            }
+            if !decoded.isEmpty {
+                results.append(decoded)
+            }
+            carry = carryLength > 0 ? Array(pending[completeEnd...]) : []
         }
-        if !decoded.isEmpty {
-            results.append(decoded)
-        }
-        carry = Array(pending[(pending.count - carryLength)...])
     }
     return results
 }
@@ -1426,14 +1600,17 @@ private func decodeTXTCharacterStrings(_ strings: [ArraySlice<UInt8>]) -> [Strin
 /// Length of a trailing lead byte plus continuation bytes that could still become a
 /// valid sequence with more input; 0 when the bytes end on a sequence boundary. An
 /// invalid lead byte yields 0, so strict decoding of the prefix rejects it.
-private func incompleteUTF8SuffixLength(_ bytes: [UInt8]) -> Int {
-    var index = bytes.count - 1
+private func incompleteUTF8SuffixLength(_ bytes: ArraySlice<UInt8>) -> Int {
+    guard !bytes.isEmpty else { return 0 }
+    var index = bytes.endIndex - 1
     var continuationBytes = 0
-    while index >= 0 && continuationBytes < 3 && bytes[index] & 0xC0 == 0x80 {
+    while index >= bytes.startIndex && continuationBytes < 3 && (bytes[index] & 0xC0) == 0x80 {
+        if index == bytes.startIndex {
+            return 0
+        }
         index -= 1
         continuationBytes += 1
     }
-    guard index >= 0 else { return 0 }
     let lead = bytes[index]
     let sequenceLength: Int
     switch lead {
@@ -1442,7 +1619,7 @@ private func incompleteUTF8SuffixLength(_ bytes: [UInt8]) -> Int {
     case 0xF0...0xF4: sequenceLength = 4
     default: sequenceLength = 1
     }
-    let available = bytes.count - index
+    let available = bytes.endIndex - index
     return available < sequenceLength ? available : 0
 }
 

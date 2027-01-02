@@ -41,11 +41,23 @@ const MarkdownRenderer = Markdown as React.ComponentType<
   React.PropsWithChildren<SafeMarkdownRendererProps>
 >;
 
-export function SafeMarkdown({ children, style }: SafeMarkdownProps) {
-  const { t } = useTranslation();
-  const markdownProps = style ? { style } : {};
+type TranslateFn = ReturnType<typeof useTranslation>["t"];
 
-  const handleLinkPress = (url: string): boolean => {
+// Cache the link-press handler per translator identity. I18nProvider returns a
+// stable module-scoped `t` per locale, so every bubble shares the same
+// `onLinkPress` reference and react-native-markdown-display never invalidates
+// its memoized AstRenderer/StyleSheet on re-renders.
+const linkPressHandlerByTranslator = new WeakMap<
+  TranslateFn,
+  (url: string) => boolean
+>();
+
+function getLinkPressHandler(t: TranslateFn): (url: string) => boolean {
+  const cached = linkPressHandlerByTranslator.get(t);
+  if (cached) {
+    return cached;
+  }
+  const handler = (url: string): boolean => {
     appAlert(
       t("screen.chat.externalLink.title"),
       // Show the resolved target, not the raw href: this text comes from model
@@ -66,10 +78,17 @@ export function SafeMarkdown({ children, style }: SafeMarkdownProps) {
     );
     return false;
   };
+  linkPressHandlerByTranslator.set(t, handler);
+  return handler;
+}
+
+export function SafeMarkdown({ children, style }: SafeMarkdownProps) {
+  const { t } = useTranslation();
+  const handleLinkPress = getLinkPressHandler(t);
 
   return (
     <MarkdownRenderer
-      {...markdownProps}
+      {...(style ? { style } : {})}
       onLinkPress={handleLinkPress}
       rules={safeMarkdownRules}
       markdownit={safeMarkdownParser}

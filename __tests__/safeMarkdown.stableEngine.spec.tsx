@@ -17,9 +17,12 @@ jest.mock("react-native-markdown-display", () => ({
   MarkdownIt: jest.requireActual("markdown-it"),
 }));
 
+const stableTranslate = (key: string, params?: { url?: string }) =>
+  params?.url ?? key;
+
 jest.mock("../src/i18n", () => ({
   useTranslation: () => ({
-    t: (key: string, params?: { url?: string }) => params?.url ?? key,
+    t: stableTranslate,
   }),
 }));
 jest.mock("../src/utils/appAlert", () => ({ appAlert: jest.fn() }));
@@ -89,5 +92,12 @@ describe("SafeMarkdown render engine stability", () => {
 
   it("does not widen the allowed image handlers", () => {
     expect(renderProps().allowedImageHandlers).toEqual([]);
+  });
+
+  it("keeps onLinkPress referentially stable across renders for the same translator", () => {
+    const first = renderProps();
+    const second = renderProps();
+
+    expect(first.onLinkPress).toBe(second.onLinkPress);
   });
 });

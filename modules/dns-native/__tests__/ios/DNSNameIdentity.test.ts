@@ -13,8 +13,11 @@ swiftTest("iOS wire-name identity", () => {
       path.resolve(__dirname, "../../ios/DNSResolver.swift"),
       "utf8",
     );
-    const start = source.indexOf("    private func parseDnsTxtResponse(");
-    const end = source.indexOf("    // MARK: - Sanitization helpers", start);
+    const start = source.indexOf("    private func encodeDomainName(");
+    const end = source.indexOf(
+      "    private static func normalizeServerHostInput(",
+      start,
+    );
     const txtStart = source.indexOf("private func decodeTXTCharacterStrings(");
     const txtEnd = source.indexOf("// MARK: - React Native Bridge Support");
     expect(start).toBeGreaterThan(0);
@@ -24,6 +27,7 @@ swiftTest("iOS wire-name identity", () => {
     const methods = source
       .slice(start, end)
       .replace(/private func/g, "func")
+      .replace(/DNSResolver\./g, "NameParser.")
       .replace(/Self\./g, "NameParser.");
     const txtHelpers = source
       .slice(txtStart, txtEnd)
@@ -33,6 +37,7 @@ swiftTest("iOS wire-name identity", () => {
 import Foundation
 enum DNSError: Error { case queryFailed(String) }
 final class NameParser {
+    static let maxLabelLength = 63
     static let maxQNameLength = 255
     static let dnsFlagQR: UInt16 = 0x8000
     static let dnsFlagTC: UInt16 = 0x0200
@@ -90,6 +95,22 @@ pkt += wire(["other", "example"]) + [0x00, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0
 pkt += [0xC0, 0x0C, 0x00, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x03, 0x02, 0x6F, 0x6B]
 let parsedTxt = try parser.parseDnsTxtResponse(Data(pkt), expectedTransactionId: 0x1234, expectedQueryName: expected)
 check(parsedTxt == ["ok"], "foreign malformed TXT ignored")
+// Verify single-pass sanitizer state machine parity and direct wire encoding.
+check((try parser.normalizeQueryName("a - ! - b.llm.pieter.com")) == "a-b.llm.pieter.com", "sanitize dash collapse")
+check((try parser.normalizeQueryName("--!Hello!--.llm.pieter.com")) == "hello.llm.pieter.com", "sanitize edge trim")
+check((try parser.normalizeQueryName("Olá! Qual é a luz?.llm.pieter.com")) == "ola-qual-e-a-luz.llm.pieter.com", "sanitize accented")
+check((try parser.normalizeQueryName("clean-label-1.llm.pieter.com")) == "clean-label-1.llm.pieter.com", "sanitize clean fast path")
+let encodedDirect = try parser.encodeDomainName("k.llm.pieter.com")
+check(Array(encodedDirect) == wire(["k", "llm", "pieter", "com"]), "encodeDomainName wire parity")
+let encodeRejectsDirty: Bool = {
+    do {
+        _ = try parser.encodeDomainName("BAD_LABEL.llm.pieter.com")
+        return false
+    } catch {
+        return true
+    }
+}()
+check(encodeRejectsDirty, "encodeDomainName rejects unnormalized input")
 exit(failures == 0 ? 0 : 1)
 `;
     try {
@@ -130,6 +151,12 @@ exit(failures == 0 ? 0 : 1)
           "PASS Unicode casefold",
           "PASS escape identity",
           "PASS foreign malformed TXT ignored",
+          "PASS sanitize dash collapse",
+          "PASS sanitize edge trim",
+          "PASS sanitize accented",
+          "PASS sanitize clean fast path",
+          "PASS encodeDomainName wire parity",
+          "PASS encodeDomainName rejects unnormalized input",
           "",
         ].join("\n"),
         stderr: "",

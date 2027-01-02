@@ -432,7 +432,9 @@ function LogQueryRow({
 }: LogQueryRowProps) {
   const methodLabel =
     item.finalMethod?.toUpperCase() || t("screen.logs.labels.unknownMethod");
-  const timeLabel = new Date(item.startTime).toLocaleTimeString();
+  const startDate =
+    item.startTime instanceof Date ? item.startTime : new Date(item.startTime);
+  const timeLabel = startDate.toLocaleTimeString();
   const parts = { item, palette, t };
 
   return (
