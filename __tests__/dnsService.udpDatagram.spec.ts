@@ -406,6 +406,34 @@ describe("DNSService UDP datagram validation", () => {
     expect(currentSocket.callOrder).toEqual(["bind", "send"]);
   });
 
+  it("drops UDP datagrams with missing or non-numeric source port metadata and still accepts the legitimate response", async () => {
+    currentBehavior = {
+      emitResponses(query, socket) {
+        // Missing rinfo object
+        socket.emit("message", buildTxtResponse(query, "forged-no-rinfo"));
+        // Missing port field
+        socket.emit("message", buildTxtResponse(query, "forged-no-port"), {
+          address: resolverInfo.address,
+        });
+        // Wrong runtime port type ("53" string instead of number 53)
+        socket.emit("message", buildTxtResponse(query, "forged-string-port"), {
+          address: resolverInfo.address,
+          port: "53",
+        });
+        // Legitimate response from numeric port 53
+        socket.emit(
+          "message",
+          buildTxtResponse(query, "legit-after-bad-rinfo"),
+          resolverInfo,
+        );
+      },
+    };
+
+    const result = await performUdpQuery();
+    expect(result).toEqual(["legit-after-bad-rinfo"]);
+    expect(currentSocket.close).toHaveBeenCalledTimes(1);
+  });
+
   it("reports bind failures and closes the socket once", async () => {
     // Given
     currentBehavior = {

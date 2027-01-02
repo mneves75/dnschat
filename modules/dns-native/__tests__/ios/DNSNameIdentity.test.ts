@@ -111,6 +111,18 @@ let encodeRejectsDirty: Bool = {
     }
 }()
 check(encodeRejectsDirty, "encodeDomainName rejects unnormalized input")
+let inflatedAnCountRejected: Bool = {
+    // Short forged packet claiming anCount=65535 must fail cleanly without huge pre-allocation.
+    var inflated: [UInt8] = [0x12, 0x34, 0x81, 0x80, 0x00, 0x01, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00]
+    inflated += wire(["k", "llm", "pieter", "com"]) + [0x00, 0x10, 0x00, 0x01]
+    do {
+        _ = try parser.parseDnsTxtResponse(Data(inflated), expectedTransactionId: 0x1234, expectedQueryName: expected)
+        return false
+    } catch {
+        return true
+    }
+}()
+check(inflatedAnCountRejected, "inflated anCount rejected")
 exit(failures == 0 ? 0 : 1)
 `;
     try {
@@ -157,6 +169,7 @@ exit(failures == 0 ? 0 : 1)
           "PASS sanitize clean fast path",
           "PASS encodeDomainName wire parity",
           "PASS encodeDomainName rejects unnormalized input",
+          "PASS inflated anCount rejected",
           "",
         ].join("\n"),
         stderr: "",

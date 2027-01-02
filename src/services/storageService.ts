@@ -3,6 +3,7 @@ import type { Chat, Message } from "../types/chat";
 import * as Crypto from "expo-crypto";
 import { devLog, devLogLazy, devWarn, devWarnLazy } from "../utils/devLog";
 import {
+  EncryptionBackendUnavailableError,
   EncryptionKeyCorruptionError,
   EncryptionKeyUnavailableError,
   decryptIfEncrypted,
@@ -256,7 +257,8 @@ export class StorageService {
       } catch (parseError) {
         if (
           parseError instanceof EncryptionKeyCorruptionError ||
-          parseError instanceof EncryptionKeyUnavailableError
+          parseError instanceof EncryptionKeyUnavailableError ||
+          parseError instanceof EncryptionBackendUnavailableError
         ) {
           throw parseError;
         }
@@ -499,10 +501,11 @@ export class StorageService {
     } catch (error) {
       if (
         error instanceof EncryptionKeyCorruptionError ||
-        error instanceof EncryptionKeyUnavailableError
+        error instanceof EncryptionKeyUnavailableError ||
+        error instanceof EncryptionBackendUnavailableError
       ) {
         devWarn(
-          "[StorageService] Encryption key cannot be used; preserving encrypted chats",
+          "[StorageService] Encryption cannot be used; preserving encrypted chats",
           error,
         );
         throw error;

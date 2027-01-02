@@ -37,29 +37,42 @@ function createMockExpoAes() {
     ) => {
       const iv = options?.nonce?.bytes ?? new Uint8Array(12);
       const cipher = createCipheriv("aes-256-gcm", key.rawKey, iv);
-      const out = Uint8Array.from(
-        Buffer.concat([
-          cipher.update(plaintext),
-          cipher.final(),
-          cipher.getAuthTag(),
-        ]),
+      const encryptedOnly = Uint8Array.from(
+        Buffer.concat([cipher.update(plaintext), cipher.final()]),
+      );
+      const authTag = Uint8Array.from(cipher.getAuthTag());
+      const withTag = Uint8Array.from(Buffer.concat([encryptedOnly, authTag]));
+      const ciphertext = jest.fn(async (opts?: { includeTag?: boolean }) =>
+        // Match real expo-crypto default: includeTag defaults to false.
+        opts?.includeTag === true ? withTag : encryptedOnly,
       );
       return {
-        ciphertext: async () => out,
+        ciphertext,
       };
     },
   );
 
   const aesDecryptAsync = jest.fn(
     async (
-      sealed: { iv: Uint8Array; ciphertextWithTag: Uint8Array },
+      sealed: {
+        iv: Uint8Array;
+        ciphertextWithTag: Uint8Array;
+        tagLength: number;
+      },
       key: { rawKey: Uint8Array },
+      options?: { output?: "bytes" | "base64" },
     ) => {
-      const decipher = createDecipheriv("aes-256-gcm", key.rawKey, sealed.iv);
-      decipher.setAuthTag(sealed.ciphertextWithTag.subarray(-16));
+      if (options?.output !== "bytes") {
+        throw new Error(`Unexpected decrypt output option: ${options?.output}`);
+      }
+      const tagLen = sealed.tagLength;
+      const decipher = createDecipheriv("aes-256-gcm", key.rawKey, sealed.iv, {
+        authTagLength: tagLen,
+      });
+      decipher.setAuthTag(sealed.ciphertextWithTag.subarray(-tagLen));
       return Uint8Array.from(
         Buffer.concat([
-          decipher.update(sealed.ciphertextWithTag.subarray(0, -16)),
+          decipher.update(sealed.ciphertextWithTag.subarray(0, -tagLen)),
           decipher.final(),
         ]),
       );
@@ -80,11 +93,16 @@ function createMockExpoAes() {
 
 const defaultExpoCrypto = require("expo-crypto");
 const defaultNobleAes = require("@noble/ciphers/aes.js");
+const defaultAsyncStorage = require("@react-native-async-storage/async-storage");
 
 describe("encryptionService hardware AES-256-GCM backends", () => {
   afterEach(() => {
     jest.doMock("expo-crypto", () => defaultExpoCrypto);
     jest.doMock("@noble/ciphers/aes.js", () => defaultNobleAes);
+    jest.doMock(
+      "@react-native-async-storage/async-storage",
+      () => defaultAsyncStorage,
+    );
     jest.dontMock("react-native");
     jest.restoreAllMocks();
     jest.resetModules();
@@ -157,6 +175,212 @@ describe("encryptionService hardware AES-256-GCM backends", () => {
       service.decryptString(`enc:v1:${parts[2]}:${tampered.toString("hex")}`),
     ).rejects.toBeInstanceOf(service.EncryptionPayloadCorruptionError);
     expect(nobleGcmSpy).not.toHaveBeenCalled();
+
+    // Tampering ONLY the 16-byte authentication tag must also fail without @noble fallback.
+    const tagTampered = Buffer.from(parts[3]!, "hex");
+    tagTampered[tagTampered.length - 1] =
+      tagTampered[tagTampered.length - 1]! ^ 0x01;
+    await expect(
+      service.decryptString(
+        `enc:v1:${parts[2]}:${tagTampered.toString("hex")}`,
+      ),
+    ).rejects.toBeInstanceOf(service.EncryptionPayloadCorruptionError);
+    expect(nobleGcmSpy).not.toHaveBeenCalled();
+    expect(expoAes.AESSealedData.fromParts).toHaveBeenCalledWith(
+      expect.any(Uint8Array),
+      expect.any(Uint8Array),
+      16,
+    );
+  });
+
+  it("retries native key import after a transient import failure instead of pinning @noble for the session", async () => {
+    jest.resetModules();
+    const expoAes = createMockExpoAes();
+    const nobleGcmSpy = jest.fn(gcm);
+    expoAes.AESEncryptionKey.import.mockRejectedValueOnce(
+      new Error("transient native bridge unavailable"),
+    );
+    jest.doMock("expo-crypto", () => expoAes);
+    jest.doMock("@noble/ciphers/aes.js", () => ({ gcm: nobleGcmSpy }));
+
+    const secureStore = require("expo-secure-store") as jest.Mocked<
+      typeof SecureStore
+    >;
+    secureStore.getItemAsync.mockImplementation(async (name: string) => {
+      if (name === KEY_NAME) return KEY_HEX;
+      if (name === MARKER_NAME) return "this-device-only";
+      return null;
+    });
+
+    const service =
+      require("../src/services/encryptionService") as typeof import("../src/services/encryptionService");
+
+    // 1st op: native import transiently fails -> uses @noble once, does NOT pin @noble.
+    const first = await service.encryptString("first call");
+    expect(nobleGcmSpy).toHaveBeenCalledTimes(1);
+    expect(expoAes.AESEncryptionKey.import).toHaveBeenCalledTimes(1);
+
+    // 2nd op: retries native import -> succeeds and caches hardware backend.
+    await expect(service.decryptString(first)).resolves.toBe("first call");
+    expect(expoAes.AESEncryptionKey.import).toHaveBeenCalledTimes(2);
+    expect(expoAes.aesDecryptAsync).toHaveBeenCalledTimes(1);
+
+    // 3rd op: reuses cached hardware backend without re-importing or calling @noble.
+    const second = await service.encryptString("third call");
+    await expect(service.decryptString(second)).resolves.toBe("third call");
+    expect(expoAes.AESEncryptionKey.import).toHaveBeenCalledTimes(2);
+    expect(nobleGcmSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves active chats, logs, and existing backups when the AES backend has an operational failure", async () => {
+    jest.resetModules();
+    const expoAes = createMockExpoAes();
+    const nobleGcmSpy = jest.fn(gcm);
+    jest.doMock("expo-crypto", () => expoAes);
+    jest.doMock("@noble/ciphers/aes.js", () => ({ gcm: nobleGcmSpy }));
+
+    const store = new Map<string, string>();
+    const setItem = jest.fn(async (k: string, v: string) => {
+      store.set(k, v);
+    });
+    const removeItem = jest.fn(async (k: string) => {
+      store.delete(k);
+    });
+    jest.doMock("@react-native-async-storage/async-storage", () => ({
+      __esModule: true,
+      default: {
+        getItem: jest.fn(async (k: string) => store.get(k) ?? null),
+        setItem,
+        removeItem,
+      },
+    }));
+
+    const secureStore = require("expo-secure-store") as jest.Mocked<
+      typeof SecureStore
+    >;
+    secureStore.getItemAsync.mockImplementation(async (name: string) => {
+      if (name === KEY_NAME) return KEY_HEX;
+      if (name === STAGED_KEY_NAME) return OTHER_KEY_HEX;
+      return null;
+    });
+
+    const encryption =
+      require("../src/services/encryptionService") as typeof import("../src/services/encryptionService");
+    const { StorageService } =
+      require("../src/services/storageService") as typeof import("../src/services/storageService");
+    const { DNSLogService } =
+      require("../src/services/dnsLogService") as typeof import("../src/services/dnsLogService");
+    const { STORAGE_CONSTANTS } =
+      require("../src/constants/appConstants") as typeof import("../src/constants/appConstants");
+
+    const nowIso = "2027-01-01T00:00:00.000Z";
+    const encryptedChats = await encryption.encryptString(
+      JSON.stringify([
+        {
+          id: "chat-1",
+          title: "Saved",
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          messages: [],
+        },
+      ]),
+    );
+    const encryptedLogs = await encryption.encryptString(
+      JSON.stringify([
+        {
+          id: "log-1",
+          query: "hello",
+          startTime: nowIso,
+          finalStatus: "success",
+          entries: [],
+        },
+      ]),
+    );
+    store.set(STORAGE_CONSTANTS.CHATS_KEY, encryptedChats);
+    store.set(STORAGE_CONSTANTS.CHAT_BACKUP_KEY, "existing-chat-backup");
+    store.set(STORAGE_CONSTANTS.LOGS_KEY, encryptedLogs);
+    store.set(STORAGE_CONSTANTS.LOGS_BACKUP_KEY, "existing-log-backup");
+    setItem.mockClear();
+    removeItem.mockClear();
+
+    // Simulate transient operational failure inside native aesDecryptAsync.
+    const operationalError = new Error("Native ExpoCryptoAES bridge unloaded");
+    expoAes.aesDecryptAsync.mockRejectedValueOnce(operationalError);
+    expoAes.aesDecryptAsync.mockRejectedValueOnce(operationalError);
+
+    try {
+      await expect(StorageService.loadChats()).rejects.toBeInstanceOf(
+        encryption.EncryptionBackendUnavailableError,
+      );
+      await expect(DNSLogService.initialize()).rejects.toBeInstanceOf(
+        encryption.EncryptionBackendUnavailableError,
+      );
+
+      // Neither active ciphertext nor pre-existing backups were touched or overwritten.
+      expect(setItem).not.toHaveBeenCalled();
+      expect(removeItem).not.toHaveBeenCalled();
+      expect(store.get(STORAGE_CONSTANTS.CHATS_KEY)).toBe(encryptedChats);
+      expect(store.get(STORAGE_CONSTANTS.CHAT_BACKUP_KEY)).toBe(
+        "existing-chat-backup",
+      );
+      expect(store.get(STORAGE_CONSTANTS.LOGS_KEY)).toBe(encryptedLogs);
+      expect(store.get(STORAGE_CONSTANTS.LOGS_BACKUP_KEY)).toBe(
+        "existing-log-backup",
+      );
+      // Operational error must NOT retry secondary key or fall back to @noble.
+      expect(expoAes.aesDecryptAsync).toHaveBeenCalledTimes(2);
+      expect(nobleGcmSpy).not.toHaveBeenCalled();
+
+      // Once transient error clears, subsequent loads recover full history cleanly.
+      const recoveredChats = await StorageService.loadChats();
+      expect(recoveredChats).toHaveLength(1);
+      expect(recoveredChats[0]?.id).toBe("chat-1");
+      await DNSLogService.initialize();
+      expect(DNSLogService.getLogs()).toHaveLength(1);
+      expect(DNSLogService.getLogs()[0]?.id).toBe("log-1");
+    } finally {
+      DNSLogService.stopCleanupScheduler();
+    }
+  });
+
+  it("classifies localized iOS CryptoKit and Android Conscrypt tag failures as confirmed auth failures and tries the staged key", async () => {
+    jest.resetModules();
+    const expoAes = createMockExpoAes();
+    jest.doMock("expo-crypto", () => expoAes);
+
+    const secureStore = require("expo-secure-store") as jest.Mocked<
+      typeof SecureStore
+    >;
+    secureStore.getItemAsync.mockImplementation(async (name: string) => {
+      if (name === KEY_NAME) return KEY_HEX;
+      if (name === STAGED_KEY_NAME) return OTHER_KEY_HEX;
+      return null;
+    });
+
+    const service =
+      require("../src/services/encryptionService") as typeof import("../src/services/encryptionService");
+
+    const nonce = Uint8Array.from({ length: 12 }, (_, i) => i + 5);
+    const cipherUnderOther = gcm(hexToBytes(OTHER_KEY_HEX), nonce).encrypt(
+      utf8ToBytes("staged ok"),
+    );
+    const envelope = `enc:v1:${bytesToHex(nonce)}:${bytesToHex(cipherUnderOther)}`;
+
+    // Localized pt-BR iOS CryptoKit authenticationFailure (error 3) on primary key.
+    expoAes.aesDecryptAsync.mockRejectedValueOnce(
+      new Error(
+        "A operação não pôde ser concluída. (CryptoKit.CryptoKitError erro 3.)",
+      ),
+    );
+    await expect(service.decryptString(envelope)).resolves.toBe("staged ok");
+
+    // Android Conscrypt BAD_DECRYPT on primary key.
+    expoAes.aesDecryptAsync.mockRejectedValueOnce(
+      new Error(
+        "AES decryption failed: error:1e000065:Cipher functions:OPENSSL_internal:BAD_DECRYPT",
+      ),
+    );
+    await expect(service.decryptString(envelope)).resolves.toBe("staged ok");
   });
 
   it("decrypts history encrypted under the secondary staged key via hardware AES", async () => {

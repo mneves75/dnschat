@@ -440,21 +440,39 @@ describe("DNS wire helpers", () => {
       expect(matchesUdpResponseHeader(twoQuestions, 0x1234)).toBe(false);
     });
 
-    it("decodes 64 compressed TXT answers and rejects truncated TXT character-strings", () => {
+    it("decodes 64 wire-compressed (0xC00C) TXT answers and rejects truncated TXT character-strings", () => {
       const qName = "hello.llm.pieter.com";
-      const packet = dns.encode({
-        id: 0x4242,
-        type: "response",
-        flags: 0x8180,
-        questions: [{ type: "TXT", class: "IN", name: qName }],
-        answers: Array.from({ length: 64 }, (_, i) => ({
-          type: "TXT",
-          class: "IN",
-          name: qName,
-          ttl: 60,
-          data: [Buffer.from(`${i + 1}/64:part-${i + 1}`)],
-        })),
-      } as unknown as Parameters<typeof dns.encode>[0]);
+      const headerAndQuestion = Buffer.from(encodeTxtDnsQuery(qName, 0x4242));
+      headerAndQuestion.writeUInt16BE(0x8180, 2); // QR=1, RD=1, RA=1
+      headerAndQuestion.writeUInt16BE(64, 6); // ANCOUNT=64
+
+      const answerChunks: Buffer[] = [];
+      for (let i = 0; i < 64; i++) {
+        const text = Buffer.from(`${i + 1}/64:part-${i + 1}`, "utf8");
+        const rdata = Buffer.concat([Buffer.from([text.length]), text]);
+        const rrHeader = Buffer.alloc(12);
+        rrHeader[0] = 0xc0;
+        rrHeader[1] = 0x0c; // compression pointer to offset 12 (QNAME)
+        rrHeader.writeUInt16BE(16, 2); // TXT
+        rrHeader.writeUInt16BE(1, 4); // IN
+        rrHeader.writeUInt32BE(60, 6); // TTL
+        rrHeader.writeUInt16BE(rdata.length, 10);
+        answerChunks.push(rrHeader, rdata);
+      }
+      const packet = Buffer.concat([headerAndQuestion, ...answerChunks]);
+
+      // Verify the fixture actually encodes 64 0xC00C pointers at answer owner offsets.
+      let cursor = headerAndQuestion.length;
+      let compressedOwners = 0;
+      for (let i = 0; i < 64; i++) {
+        if (packet[cursor] === 0xc0 && packet[cursor + 1] === 0x0c) {
+          compressedOwners++;
+        }
+        const rdLen = packet.readUInt16BE(cursor + 10);
+        cursor += 12 + rdLen;
+      }
+      expect(compressedOwners).toBe(64);
+      expect(cursor).toBe(packet.length);
 
       const decoded = decodeDnsPacket(new Uint8Array(packet), bufferFactory);
       const records = extractTxtRecordsFromDecodedResponse(
@@ -481,6 +499,170 @@ describe("DNS wire helpers", () => {
       expect(() =>
         decodeDnsPacket(Buffer.concat([query, badTxt]), bufferFactory),
       ).toThrow("Buffer overflow");
+    });
+
+    it("rejects intra-name compression pointers in answer, authority, and additional sections", () => {
+      const qName = "hello.ch.at";
+      const validAnswer = Buffer.from([
+        0xc0, 12, 0, 16, 0, 1, 0, 0, 0, 60, 0, 3, 2, 0x6f, 0x6b,
+      ]);
+
+      for (const section of ["answer", "authority", "additional"] as const) {
+        const base = Buffer.from(encodeTxtDnsQuery(qName, 0x2222));
+        base.writeUInt16BE(0x8180, 2);
+        base.writeUInt16BE(section === "answer" ? 2 : 1, 6); // ANCOUNT
+        base.writeUInt16BE(section === "authority" ? 1 : 0, 8); // NSCOUNT
+        base.writeUInt16BE(section === "additional" ? 1 : 0, 10); // ARCOUNT
+
+        const badNameStart = base.length + validAnswer.length;
+        // Label "abc" at badNameStart..badNameStart+3, then pointer to badNameStart+1 (inside itself).
+        const intraTarget = badNameStart + 1;
+        const badRecord = Buffer.from([
+          3,
+          0x61,
+          0x62,
+          0x63,
+          0xc0 | ((intraTarget >> 8) & 0x3f),
+          intraTarget & 0xff,
+          0,
+          16,
+          0,
+          1,
+          0,
+          0,
+          0,
+          60,
+          0,
+          3,
+          2,
+          0x6f,
+          0x6b,
+        ]);
+
+        expect(() =>
+          decodeDnsPacket(
+            Buffer.concat([base, validAnswer, badRecord]),
+            bufferFactory,
+          ),
+        ).toThrow("Invalid DNS name pointer");
+      }
+    });
+
+    it("rejects mDNS cache-flush class 0x8001, rejects RDLENGTH=0 TXT, and preserves valid 0-byte character-strings", () => {
+      const qName = "hello.ch.at";
+
+      // 1. Class 0x8001 (mDNS cache-flush bit set) must NOT satisfy unicast class IN (0x0001).
+      const mdnsHeader = Buffer.from(encodeTxtDnsQuery(qName, 0x3333));
+      mdnsHeader.writeUInt16BE(0x8180, 2);
+      mdnsHeader.writeUInt16BE(1, 6);
+      const mdnsAnswer = Buffer.from([
+        0xc0, 12, 0, 16, 0x80, 1, 0, 0, 0, 60, 0, 3, 2, 0x6f, 0x6b,
+      ]);
+      const mdnsDecoded = decodeDnsPacket(
+        Buffer.concat([mdnsHeader, mdnsAnswer]),
+        bufferFactory,
+      );
+      expect(() =>
+        extractTxtRecordsFromDecodedResponse(
+          mdnsDecoded,
+          {
+            expectedQueryId: 0x3333,
+            expectedQueryName: qName,
+            expectedPort: 53,
+            expectedServer: "ch.at",
+          },
+          bufferFactory,
+        ),
+      ).toThrow("No matching TXT records found");
+
+      // 2. Matching TXT with RDLENGTH=0 must be rejected even alongside a valid TXT.
+      const emptyRdataHeader = Buffer.from(encodeTxtDnsQuery(qName, 0x3334));
+      emptyRdataHeader.writeUInt16BE(0x8180, 2);
+      emptyRdataHeader.writeUInt16BE(2, 6);
+      const okAnswer = Buffer.from([
+        0xc0, 12, 0, 16, 0, 1, 0, 0, 0, 60, 0, 3, 2, 0x6f, 0x6b,
+      ]);
+      const zeroRdlenAnswer = Buffer.from([
+        0xc0, 12, 0, 16, 0, 1, 0, 0, 0, 60, 0, 0,
+      ]);
+      const emptyRdataDecoded = decodeDnsPacket(
+        Buffer.concat([emptyRdataHeader, okAnswer, zeroRdlenAnswer]),
+        bufferFactory,
+      );
+      expect(() =>
+        validateDecodedDnsResponseForTxt(emptyRdataDecoded, {
+          expectedQueryId: 0x3334,
+          expectedQueryName: qName,
+          expectedPort: 53,
+          expectedServer: "ch.at",
+        }),
+      ).toThrow("DNS TXT RDATA is empty");
+      expect(() =>
+        extractTxtRecordsFromDecodedResponse(
+          emptyRdataDecoded,
+          {
+            expectedQueryId: 0x3334,
+            expectedQueryName: qName,
+            expectedPort: 53,
+            expectedServer: "ch.at",
+          },
+          bufferFactory,
+        ),
+      ).toThrow("DNS TXT RDATA is empty");
+
+      // 3. Valid 0-byte character-string (RDLENGTH=1, byte=0x00) alongside a valid TXT is accepted.
+      const zeroCharStringAnswer = Buffer.from([
+        0xc0, 12, 0, 16, 0, 1, 0, 0, 0, 60, 0, 1, 0,
+      ]);
+      const zeroCharStringDecoded = decodeDnsPacket(
+        Buffer.concat([emptyRdataHeader, okAnswer, zeroCharStringAnswer]),
+        bufferFactory,
+      );
+      expect(
+        extractTxtRecordsFromDecodedResponse(
+          zeroCharStringDecoded,
+          {
+            expectedQueryId: 0x3334,
+            expectedQueryName: qName,
+            expectedPort: 53,
+            expectedServer: "ch.at",
+          },
+          bufferFactory,
+        ),
+      ).toEqual(["ok"]);
+    });
+
+    it("rejects non-numeric sourcePort while keeping omitted sourcePort allowed for TCP", () => {
+      const qName = "hello.ch.at";
+      const packet = dns.encode({
+        id: 0x3335,
+        type: "response",
+        flags: 0x8180,
+        questions: [{ type: "TXT", class: "IN", name: qName }],
+        answers: [
+          { type: "TXT", class: "IN", name: qName, ttl: 60, data: ["ok"] },
+        ],
+      });
+      const decoded = decodeDnsPacket(new Uint8Array(packet), bufferFactory);
+
+      expect(() =>
+        validateDecodedDnsResponseForTxt(decoded, {
+          expectedQueryId: 0x3335,
+          expectedQueryName: qName,
+          expectedPort: 53,
+          expectedServer: "ch.at",
+          sourcePort: "53" as unknown as number,
+        }),
+      ).toThrow("DNS response from unexpected source port");
+
+      expect(
+        validateDecodedDnsResponseForTxt(decoded, {
+          expectedQueryId: 0x3335,
+          expectedQueryName: qName,
+          expectedPort: 53,
+          expectedServer: "ch.at",
+        }),
+      ).toBe(qName);
     });
   });
 });

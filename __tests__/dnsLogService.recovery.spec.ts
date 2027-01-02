@@ -15,8 +15,12 @@ jest.mock("../src/services/encryptionService", () => {
   class EncryptionKeyUnavailableError extends Error {
     readonly code = "ENCRYPTION_KEY_UNAVAILABLE";
   }
+  class EncryptionBackendUnavailableError extends Error {
+    readonly code = "ENCRYPTION_BACKEND_UNAVAILABLE";
+  }
 
   return {
+    EncryptionBackendUnavailableError,
     EncryptionKeyCorruptionError,
     EncryptionKeyUnavailableError,
     decryptIfEncrypted: jest.fn(),

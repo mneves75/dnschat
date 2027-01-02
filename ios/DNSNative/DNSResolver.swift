@@ -931,7 +931,6 @@ final class DNSResolver: NSObject {
         if qdCount != Self.expectedQDCount {
             throw DNSError.queryFailed("DNS response QDCOUNT=\(qdCount)")
         }
-        results.reserveCapacity(anCount)
 
         var offset = 12
         // Skip QNAME
@@ -952,6 +951,12 @@ final class DNSResolver: NSObject {
                 throw DNSError.queryFailed("DNS response question type/class mismatch")
             }
         }
+
+        // Bound pre-allocation by remaining wire bytes (each RR needs >= 11 bytes:
+        // 1-byte name + 10-byte RR header) so a short forged packet declaring
+        // anCount=65535 cannot force a ~1 MiB upfront allocation.
+        let maxPossibleAnswers = max(0, (bytes.count - offset) / 11)
+        results.reserveCapacity(min(anCount, maxPossibleAnswers))
         
         for _ in 0..<anCount {
             let (answerName, answerOffset) = try readName(bytes: bytes, offset: offset)

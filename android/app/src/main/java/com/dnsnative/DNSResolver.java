@@ -1281,7 +1281,9 @@ public class DNSResolver {
             }
         }
         if (!hasNonAscii) {
-            return value;
+            return config.standardAsciiFastPath
+                ? value
+                : config.combiningMarksPattern.matcher(value).replaceAll("");
         }
         String normalized = Normalizer.normalize(value, config.normalizationForm);
         return config.combiningMarksPattern.matcher(normalized).replaceAll("");

@@ -1082,17 +1082,20 @@ export class DNSService {
         // source port, and question-echo checks remain the spoofing defenses.
         socket.on(
           "message",
-          (response: Uint8Array, rinfo: { address: string; port: number }) => {
+          (
+            response: Uint8Array,
+            rinfo?: { address?: string; port?: number },
+          ) => {
             if (settled) return;
-            // O(1) anti-spoofing pre-filter: reject mismatched source port or
-            // DNS header (TXID/QR/opcode/TC/RCODE/counts) before full decode.
-            if (
-              (typeof rinfo.port === "number" && rinfo.port !== port) ||
-              !matchesUdpResponseHeader(response, queryId)
-            ) {
-              return;
-            }
             try {
+              // O(1) anti-spoofing pre-filter: require an exact numeric source
+              // port and valid DNS header before decoding the full packet.
+              if (
+                rinfo?.port !== port ||
+                !matchesUdpResponseHeader(response, queryId)
+              ) {
+                return;
+              }
               const decoded = decodeDnsPacket(response, Buffer);
               const txtRecords = extractTxtRecordsFromDecodedResponse(
                 decoded,
@@ -1101,7 +1104,9 @@ export class DNSService {
                   expectedQueryName: queryName,
                   expectedPort: port,
                   expectedServer: dnsServer,
-                  sourceAddress: rinfo.address,
+                  ...(typeof rinfo.address === "string"
+                    ? { sourceAddress: rinfo.address }
+                    : {}),
                   sourcePort: rinfo.port,
                 },
                 Buffer,

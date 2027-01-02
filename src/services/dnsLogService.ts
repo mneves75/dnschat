@@ -4,6 +4,7 @@ import {
   STORAGE_CONSTANTS,
 } from "../constants/appConstants";
 import {
+  EncryptionBackendUnavailableError,
   EncryptionKeyCorruptionError,
   EncryptionKeyUnavailableError,
   decryptIfEncrypted,
@@ -558,10 +559,11 @@ export class DNSLogService {
 
       if (
         error instanceof EncryptionKeyCorruptionError ||
-        error instanceof EncryptionKeyUnavailableError
+        error instanceof EncryptionKeyUnavailableError ||
+        error instanceof EncryptionBackendUnavailableError
       ) {
         devWarn(
-          "[DNSLogService] Encryption key cannot be used; preserving encrypted DNS logs",
+          "[DNSLogService] Encryption cannot be used; preserving encrypted DNS logs",
           error,
         );
         throw error;

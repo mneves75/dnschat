@@ -129,6 +129,8 @@ const isTxtAnswerForQuery = (
   expectedNormalizedQueryName: string,
 ): answer is MatchingTxtAnswer => {
   if (answer.type !== "TXT" || answer.class !== "IN") return false;
+  // Unicast DNS on port 53 requires exact class IN (0x0001); reject mDNS cache-flush (0x8001).
+  if ((answer as { flush?: boolean }).flush === true) return false;
   return (
     answer.name === expectedNormalizedQueryName ||
     (typeof answer.name === "string" &&
@@ -300,6 +302,7 @@ export function decodeDnsPacket(
     }
 
     let offset = start;
+    let maxPointerTarget = start;
     let end: number | undefined;
     let expandedLength = 1;
     let jumps = 0;
@@ -319,8 +322,11 @@ export function decodeDnsPacket(
         if (++jumps > 10)
           throw new Error("DNS name exceeds 10 compression jumps");
         const target = word(offset - 1) & 0x3fff;
-        if (target < 12 || target >= offset - 1)
+        // RFC 1035 §4.1.4: pointers must point strictly before the start of the
+        // current name segment (and strictly backwards across chained jumps).
+        if (target < 12 || target >= maxPointerTarget)
           throw new Error("Invalid DNS name pointer");
+        maxPointerTarget = target;
         end ??= offset + 1;
         offset = target;
         continue;
@@ -625,11 +631,11 @@ export function validateDecodedDnsResponseForTxt(
   }
 
   if (
-    typeof options.sourcePort === "number" &&
+    options.sourcePort !== undefined &&
     options.sourcePort !== options.expectedPort
   ) {
     throw new Error(
-      `DNS response from unexpected source port: ${options.sourcePort}`,
+      `DNS response from unexpected source port: ${String(options.sourcePort)}`,
     );
   }
 
@@ -651,8 +657,10 @@ export function validateDecodedDnsResponseForTxt(
     let matched = false;
     for (const answer of answers) {
       if (isTxtAnswerForQuery(answer, expectedNormalizedQueryName)) {
+        if (Array.isArray(answer.data) && answer.data.length === 0) {
+          throw new Error("DNS TXT RDATA is empty");
+        }
         matched = true;
-        break;
       }
     }
     if (!matched) throw new Error("No matching TXT records found");
@@ -674,6 +682,12 @@ export function extractTxtRecordsFromDecodedResponse(
   const records: string[] = [];
   for (const answer of decoded.answers ?? []) {
     if (!isTxtAnswerForQuery(answer, expectedNormalizedQueryName)) continue;
+    // RFC 1035 §3.3.14: matching TXT RDATA must carry >= 1 character-string
+    // (RDLENGTH=0 yields empty array [], whereas a valid 0-byte character-string
+    // RDLENGTH=1 [0x00] yields [Uint8Array(0)]).
+    if (Array.isArray(answer.data) && answer.data.length === 0) {
+      throw new Error("DNS TXT RDATA is empty");
+    }
     const record = Array.isArray(answer.data)
       ? joinTxtCharacterStrings(answer.data, bufferFactory)
       : answer.data instanceof Uint8Array ||

@@ -114,6 +114,10 @@ public final class DNSResolverJvmHarness {
             "encode-domain-name-does-not-renormalize",
             DNSResolverJvmHarness::testEncodeDomainNameDoesNotRenormalize
         );
+        runCase(
+            "custom-combining-marks-runs-on-ascii",
+            DNSResolverJvmHarness::testCustomCombiningMarksRunsOnAscii
+        );
 
         if (failures != 0) {
             throw new AssertionError(failures + " executable DNSResolver case(s) failed");
@@ -600,6 +604,34 @@ public final class DNSResolverJvmHarness {
             new DNSResolver(null).configureSanitizer(config),
             "JavaScript sanitizer config was not applied"
         );
+    }
+
+    private static void testCustomCombiningMarksRunsOnAscii() throws Exception {
+        DNSResolver resolver = new DNSResolver(null);
+        try {
+            Map<String, Object> custom = new HashMap<>();
+            custom.put("unicodeNormalization", "NFKD");
+            custom.put("spaceReplacement", "-");
+            custom.put("maxLabelLength", 63.0);
+            custom.put("allowedServers", Arrays.asList("llm.pieter.com", "ch.at"));
+            custom.put("whitespace", regex("\\s+", "g"));
+            custom.put("invalidChars", regex("[^a-z0-9-]", "g"));
+            custom.put("dashCollapse", regex("-{2,}", "g"));
+            custom.put("edgeDashes", regex("^-+|-+$", "g"));
+            // Custom pattern targeting an ASCII character must still execute on ASCII inputs.
+            custom.put("combiningMarks", regex("x+", "g"));
+
+            require(resolver.configureSanitizer(custom), "custom sanitizer config was not applied");
+            Method normalize = DNSResolver.class.getDeclaredMethod("normalizeQueryName", String.class);
+            normalize.setAccessible(true);
+            String result = (String) normalize.invoke(resolver, "axbxc.llm.pieter.com");
+            require(
+                "abc.llm.pieter.com".equals(result),
+                "custom combiningMarksPattern was skipped on ASCII input: " + result
+            );
+        } finally {
+            resolver.cleanup();
+        }
     }
 
     private static void testEncodeDomainNameDoesNotRenormalize() throws Exception {

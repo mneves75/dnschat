@@ -180,12 +180,50 @@ export class EncryptionPayloadCorruptionError extends Error {
   }
 }
 
+export class EncryptionBackendUnavailableError extends Error {
+  readonly code = "ENCRYPTION_BACKEND_UNAVAILABLE";
+
+  constructor(
+    message: string,
+    public override readonly cause?: Error,
+  ) {
+    super(message);
+    this.name = "EncryptionBackendUnavailableError";
+  }
+}
+
+const CONFIRMED_EXPO_AUTH_FAILURE_RE =
+  /cryptokit\.?cryptokiterror\b[^0-9]*3\b|authentication\s*fail(?:ure|ed)|aeadbadtag|bad_decrypt|tag mismatch|mac check.*failed|unable to authenticate|invalid (?:auth(?:entication)? )?tag|authentication tag/i;
+const CONFIRMED_NOBLE_AUTH_FAILURE_RE =
+  /invalid tag|ghash|auth(?:entication)?\s*tag|tag mismatch|unable to authenticate/i;
+
+const isConfirmedAesGcmAuthFailure = (
+  backendKind: AesGcmBackend["kind"],
+  error: unknown,
+): boolean => {
+  if (backendKind === "subtle") {
+    return (
+      typeof error === "object" &&
+      error !== null &&
+      (error as { name?: unknown }).name === "OperationError"
+    );
+  }
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (backendKind === "noble") {
+    return CONFIRMED_NOBLE_AUTH_FAILURE_RE.test(message);
+  }
+  return CONFIRMED_EXPO_AUTH_FAILURE_RE.test(message);
+};
+
 let cachedKey: Uint8Array | null = null;
 // A second, different key found on the device: an older build made a new one
 // while a move was unfinished. History from before that still needs it.
 let otherStoredKey: string | null = null;
 let cachedOtherKey: Uint8Array | null = null;
-const backendByKey = new WeakMap<Uint8Array, Promise<AesGcmBackend>>();
+// Cache only confirmed hardware key imports or permanent hardware API absence.
+// Transient import errors stay uncached so subsequent calls retry hardware AES.
+const cachedBackendByKey = new WeakMap<Uint8Array, AesGcmBackend>();
+const inFlightImportByKey = new WeakMap<Uint8Array, Promise<AesGcmBackend>>();
 // Concurrent callers share one read flight, so key protection never interleaves
 // with itself. Creation has its own flight: a reader never receives a new key,
 // and a writer never inherits a reader's missing-key error. Modeled in
@@ -260,20 +298,32 @@ const getSubtleCrypto = (): SubtleCryptoLike | null => {
 };
 
 const resolveAesGcmBackend = (keyBytes: Uint8Array): Promise<AesGcmBackend> => {
-  const cached = backendByKey.get(keyBytes);
-  if (cached) return cached;
+  const cached = cachedBackendByKey.get(keyBytes);
+  if (cached) return Promise.resolve(cached);
+
+  const inFlight = inFlightImportByKey.get(keyBytes);
+  if (inFlight) return inFlight;
 
   // Prefer hardware-accelerated, constant-time AES-256-GCM off the JS thread:
   // CryptoKit (iOS) / Conscrypt JCA (Android) via expo-crypto, or WebCrypto
-  // SubtleCrypto on web/Node. Fall back to @noble/ciphers only when neither
+  // SubtleCrypto on web. Fall back to @noble/ciphers only when neither
   // hardware backend is available (e.g. insecure HTTP web preview).
   const resolution = (async (): Promise<AesGcmBackend> => {
+    let sawTransientImportError = false;
+
     const expoBinding = getExpoAesBinding();
     if (expoBinding) {
       try {
         const nativeKey = await expoBinding.AESEncryptionKey.import(keyBytes);
-        return { kind: "expo", key: nativeKey, binding: expoBinding };
+        const backend: AesGcmBackend = {
+          kind: "expo",
+          key: nativeKey,
+          binding: expoBinding,
+        };
+        cachedBackendByKey.set(keyBytes, backend);
+        return backend;
       } catch (error) {
+        sawTransientImportError = true;
         devWarn(
           "[EncryptionService] Native AES key import unavailable; falling back",
           error,
@@ -291,8 +341,11 @@ const resolveAesGcmBackend = (keyBytes: Uint8Array): Promise<AesGcmBackend> => {
           false,
           ["encrypt", "decrypt"],
         );
-        return { kind: "subtle", key: webKey, subtle };
+        const backend: AesGcmBackend = { kind: "subtle", key: webKey, subtle };
+        cachedBackendByKey.set(keyBytes, backend);
+        return backend;
       } catch (error) {
+        sawTransientImportError = true;
         devWarn(
           "[EncryptionService] WebCrypto AES key import unavailable; falling back",
           error,
@@ -300,11 +353,29 @@ const resolveAesGcmBackend = (keyBytes: Uint8Array): Promise<AesGcmBackend> => {
       }
     }
 
-    return { kind: "noble", key: keyBytes };
+    const fallback: AesGcmBackend = { kind: "noble", key: keyBytes };
+    if (!sawTransientImportError) {
+      cachedBackendByKey.set(keyBytes, fallback);
+    }
+    return fallback;
   })();
 
-  backendByKey.set(keyBytes, resolution);
-  return resolution;
+  const settled = resolution.then(
+    (backend) => {
+      if (inFlightImportByKey.get(keyBytes) === settled) {
+        inFlightImportByKey.delete(keyBytes);
+      }
+      return backend;
+    },
+    (error) => {
+      if (inFlightImportByKey.get(keyBytes) === settled) {
+        inFlightImportByKey.delete(keyBytes);
+      }
+      throw error;
+    },
+  );
+  inFlightImportByKey.set(keyBytes, settled);
+  return settled;
 };
 
 const encryptWithBackend = async (
@@ -314,22 +385,40 @@ const encryptWithBackend = async (
 ): Promise<Uint8Array> => {
   const backend = await resolveAesGcmBackend(keyBytes);
   if (backend.kind === "expo") {
-    const sealed = await backend.binding.aesEncryptAsync(
-      plaintextBytes,
-      backend.key,
-      {
-        nonce: { bytes: nonce },
-      },
-    );
-    return sealed.ciphertext({ includeTag: true });
+    try {
+      const sealed = await backend.binding.aesEncryptAsync(
+        plaintextBytes,
+        backend.key,
+        {
+          nonce: { bytes: nonce },
+        },
+      );
+      return await sealed.ciphertext({ includeTag: true });
+    } catch (error) {
+      cachedBackendByKey.delete(keyBytes);
+      const cause = error instanceof Error ? error : new Error(String(error));
+      throw new EncryptionBackendUnavailableError(
+        "Native AES-GCM encryption backend failed",
+        cause,
+      );
+    }
   }
   if (backend.kind === "subtle") {
-    const encrypted = await backend.subtle.encrypt(
-      { name: "AES-GCM", iv: nonce, tagLength: GCM_AUTH_TAG_BITS },
-      backend.key,
-      plaintextBytes,
-    );
-    return new Uint8Array(encrypted);
+    try {
+      const encrypted = await backend.subtle.encrypt(
+        { name: "AES-GCM", iv: nonce, tagLength: GCM_AUTH_TAG_BITS },
+        backend.key,
+        plaintextBytes,
+      );
+      return new Uint8Array(encrypted);
+    } catch (error) {
+      cachedBackendByKey.delete(keyBytes);
+      const cause = error instanceof Error ? error : new Error(String(error));
+      throw new EncryptionBackendUnavailableError(
+        "WebCrypto AES-GCM encryption backend failed",
+        cause,
+      );
+    }
   }
   return gcm(backend.key, nonce).encrypt(plaintextBytes);
 };
@@ -340,25 +429,42 @@ const decryptWithBackend = async (
   cipherBytes: Uint8Array,
 ): Promise<Uint8Array> => {
   const backend = await resolveAesGcmBackend(keyBytes);
-  if (backend.kind === "expo") {
-    const sealed = backend.binding.AESSealedData.fromParts(
-      nonce,
-      cipherBytes,
-      GCM_AUTH_TAG_LENGTH,
+  try {
+    if (backend.kind === "expo") {
+      const sealed = backend.binding.AESSealedData.fromParts(
+        nonce,
+        cipherBytes,
+        GCM_AUTH_TAG_LENGTH,
+      );
+      return await backend.binding.aesDecryptAsync(sealed, backend.key, {
+        output: "bytes",
+      });
+    }
+    if (backend.kind === "subtle") {
+      const decrypted = await backend.subtle.decrypt(
+        { name: "AES-GCM", iv: nonce, tagLength: GCM_AUTH_TAG_BITS },
+        backend.key,
+        cipherBytes,
+      );
+      return new Uint8Array(decrypted);
+    }
+    return gcm(backend.key, nonce).decrypt(cipherBytes);
+  } catch (error) {
+    const cause = error instanceof Error ? error : new Error(String(error));
+    if (isConfirmedAesGcmAuthFailure(backend.kind, error)) {
+      throw new EncryptionPayloadCorruptionError(
+        "Failed to decrypt encrypted payload",
+        cause,
+      );
+    }
+    if (backend.kind !== "noble") {
+      cachedBackendByKey.delete(keyBytes);
+    }
+    throw new EncryptionBackendUnavailableError(
+      "AES-GCM decryption backend unavailable",
+      cause,
     );
-    return backend.binding.aesDecryptAsync(sealed, backend.key, {
-      output: "bytes",
-    });
   }
-  if (backend.kind === "subtle") {
-    const decrypted = await backend.subtle.decrypt(
-      { name: "AES-GCM", iv: nonce, tagLength: GCM_AUTH_TAG_BITS },
-      backend.key,
-      cipherBytes,
-    );
-    return new Uint8Array(decrypted);
-  }
-  return gcm(backend.key, nonce).decrypt(cipherBytes);
 };
 
 const encodeUtf8 = (text: string): Uint8Array => {
@@ -729,7 +835,12 @@ const decryptWithEitherKey = async (
   try {
     return await decryptWithBackend(key, nonce, cipher);
   } catch (error) {
-    if (otherStoredKey === null) throw error;
+    if (
+      !(error instanceof EncryptionPayloadCorruptionError) ||
+      otherStoredKey === null
+    ) {
+      throw error;
+    }
     cachedOtherKey = cachedOtherKey ?? decodeStoredKey(otherStoredKey);
     return decryptWithBackend(cachedOtherKey, nonce, cipher);
   }
@@ -787,6 +898,14 @@ export const decryptString = async (payload: string): Promise<string> => {
   try {
     return decodeUtf8(await decryptWithEitherKey(key, nonce, cipher));
   } catch (error) {
+    if (
+      error instanceof EncryptionPayloadCorruptionError ||
+      error instanceof EncryptionBackendUnavailableError ||
+      error instanceof EncryptionKeyCorruptionError ||
+      error instanceof EncryptionKeyUnavailableError
+    ) {
+      throw error;
+    }
     const cause = error instanceof Error ? error : new Error(String(error));
     throw new EncryptionPayloadCorruptionError(
       "Failed to decrypt encrypted payload",
